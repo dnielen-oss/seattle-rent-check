@@ -1,0 +1,93 @@
+# Data dictionary
+
+The dashboard reads seven Parquet files in `data/`, built by `scripts/build_data.py` from the raw
+downloads in `data/raw/` (`scripts/03_fetch_raw.py`). Sources:
+
+- Rental Property Registration, Seattle Open Data `j2xh-c7vt`: <https://cos-data.seattle.gov/d/j2xh-c7vt>
+- Code Complaints and Violations, Seattle Open Data `ez4a-iug7`: <https://cos-data.seattle.gov/d/ez4a-iug7>
+- SPD Crime Data 2008–Present, Seattle Open Data `tazs-3rd5`: <https://cos-data.seattle.gov/d/tazs-3rd5>
+- Seattle Police Department Beats, City of Seattle GIS:
+  <https://services.arcgis.com/ZOyb2t4B0UYuYNYH/arcgis/rest/services/Current_Beats/FeatureServer/0>
+
+**Left out on purpose (privacy):** landlord and contact names, property names (they often hold a
+person's name or a mailing address), and the free-text complaint descriptions (written by tenants;
+they can contain names and unit numbers). Every record keeps a link to the city's official page instead.
+
+## rentals.parquet: one row per registered rental property (29,851)
+
+| Column | Meaning |
+|---|---|
+| `permit_id` | Rental registration number (RRIO). Several registrations can share one address. |
+| `address` | Street address as registered. |
+| `zip` | 5-digit ZIP code. |
+| `zip_source` | `Reported` (from the registration), `Filled from nearest rentals` (missing or invalid in the source; the most common ZIP of the 5 nearest rentals, about 3%), or `Unknown`. |
+| `units` | Rental housing units in the registration. |
+| `registered_date`, `expires_date` | Registration dates. The source lists only active registrations. |
+| `lat`, `lon` | Location (city geocode). Missing for 71 rentals. |
+| `beat` | SPD beat the rental is inside (point in polygon). Missing for 86. |
+| `complaints_all`, `violations_all` | Housing complaints / violations matched to this rental, all years (since 2003). |
+| `complaints_3y`, `violations_3y` | The same, opened in the 3 years before the build date. |
+| `last_complaint_date`, `last_violation_date` | Most recent matched record of each kind. |
+| `record_url` | The registration's page on the city's permit portal. |
+
+## housing_records.parquet: one row per housing complaint or violation (45,490)
+
+Filtered from all code complaints and violations (FEASIBILITY.md section 2): any record typed
+LandLord/Tenant; Emergency records not about trees, construction, vacant buildings or land use; Unfit
+Building orders; plus untyped records whose description mentions a housing problem.
+
+| Column | Meaning |
+|---|---|
+| `record_id` | City record number. |
+| `record_kind` | `Complaint` (a request someone filed: an allegation, or a question) or `Violation` (the city's own enforcement: Notice of Violation, Citation or Unfit Building order). |
+| `record_type` | Complaint, Notice of Violation, Citation or Unfit Building. |
+| `record_categories` | The city's category text, e.g. `Emergency , LandLord/Tenant`; `(none)` when blank. |
+| `matched_by` | `Record type` (the category says housing) or `Description keywords` (category blank; the description mentions heat, mold, pests…). |
+| `problem_type` | What the record is about, from keywords: Heat & hot water; Mold, leaks & moisture; Plumbing & sewage; Pests; Electrical & fire safety; Elevator & access; Doors, windows & security; Structure & repairs; Eviction, notices & rent; Other / not described. Approximate. |
+| `problem_group` | `Living conditions`, `Tenant rights` (eviction, notices, rent) or `Other`. |
+| `is_emergency` | The city tagged it Emergency (e.g. no heat, sewage). |
+| `opened_date` | Date the record was opened. Records dated in the future are dropped. |
+| `last_inspection_date`, `last_inspection_result`, `status` | Latest inspection and current status. |
+| `address`, `zip`, `zip_source`, `lat`, `lon`, `beat` | Where the problem is (ZIP filled like the rentals' when missing). |
+| `record_url` | The record's page on the city's permit portal. |
+
+## rental_records.parquet: which records belong to which rental (44,315 links)
+
+| Column | Meaning |
+|---|---|
+| `permit_id`, `record_id` | The rental and the housing record. |
+| `match` | `Same address` (normalized street address, unit letters removed) or `Same parcel point` (a different address at the exact same geocoded point: usually a corner or neighboring address of the same building or lot). |
+
+## crime.parquet: offenses by beat, month and type (36 complete months)
+
+| Column | Meaning |
+|---|---|
+| `beat` | SPD's own beat field on the offense. `Unknown` when blank, `OOJ` = outside jurisdiction. Using this field instead of the map location keeps offenses whose location is redacted. |
+| `offense_month` | First day of the month the offense happened. Dec 2023 to Nov 2026 for the current build. |
+| `crime_type` | `Violent`, `Property` or `Other` (SPD's Offense Category). Simple assault, drugs, fraud and "not a crime" reports are in Other. |
+| `offense_sub_category` | e.g. Aggravated Assault, Robbery, Larceny-Theft, Burglary. |
+| `offenses` | Number of offenses (one report can list several). These are **reported** offenses, not all crime. |
+| `offenses_no_location` | Of those, how many have a redacted or missing location (31.6% of violent offenses). |
+
+## beats.parquet: SPD beats (55)
+
+| Column | Meaning |
+|---|---|
+| `beat`, `sector`, `precinct` | Beat code (e.g. `B2`), its sector letter and precinct. Beat `99` is a catch-all of water and edge areas. |
+| `area_km2` | Area in square kilometers. |
+| `center_lat`, `center_lon` | Center point, for labels. |
+| `shape_geojson` | The beat's outline as GeoJSON text, simplified to about 5 m, for the map. |
+
+## zip_beats.parquet: ZIP code to beat lookup (121 rows)
+
+| Column | Meaning |
+|---|---|
+| `zip`, `beat` | A beat that contains at least one rental in that ZIP. |
+| `rentals`, `units` | How many rentals and units of that ZIP are in that beat. |
+
+A ZIP's crime numbers cover **all** of these beats. Beats don't follow ZIP lines, so this reaches beyond
+the ZIP itself.
+
+## build_info.parquet: one row
+
+`built_on`, `crime_first_month`, `crime_last_month`, `housing_newest_record`, `rentals_newest_registration`.

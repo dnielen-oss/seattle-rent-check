@@ -1,0 +1,258 @@
+"""Build the dashboard's data files from data/raw/ (run 03_fetch_raw.py first).
+
+Writes to data/:
+  rentals.parquet          one row per registered rental, with complaint/violation counts
+  housing_records.parquet  one row per housing complaint or violation (no free-text description)
+  rental_records.parquet   rental <-> record matches (same address, or same parcel point)
+  crime.parquet            offenses by beat x month x category x subcategory, 36 complete months
+  beats.parquet            SPD beats: precinct, area, center, simplified GeoJSON shape
+  zip_beats.parquet        ZIP x beat, with rentals and units (for the ZIP filter)
+  build_info.parquet       build date and data date ranges
+
+Privacy: no landlord/contact names, no property names (they often hold a person's name),
+no free-text complaint descriptions (written by tenants; can contain names and unit numbers).
+"""
+import re
+from datetime import date
+from pathlib import Path
+
+import duckdb
+import pandas as pd
+
+from address import normalize
+
+ROOT = Path(__file__).resolve().parent.parent
+RAW, OUT = ROOT / "data" / "raw", ROOT / "data"
+TODAY = date.today()
+RECORD_URL = "https://services.seattle.gov/portal/customize/LinkToRecord.aspx?altId="
+
+con = duckdb.connect()
+con.sql("LOAD spatial; SET geometry_always_xy = true;")
+con.create_function("norm_addr", lambda a: normalize(a), ["VARCHAR"], "VARCHAR")
+
+# --------------------------------------------------------------------------- housing filter
+# Tested in 04_violations_filter_and_join.py; see FEASIBILITY.md section 2.
+HOUSING_TYPES = """
+       recordtypedesc ILIKE '%LandLord/Tenant%'
+    OR (recordtypedesc ILIKE '%Emergency%' AND NOT regexp_matches(recordtypedesc,
+          'Vacant Building|Tree|Construction|Shoreline|ECA|Weeds|Land Use'))
+    OR recordtype = 'Unfit Building'
+"""
+KEYWORDS = (r"(?i)\b(no heat|heat(er|ing)?|hot water|mold|mould|leak\w*|sewage|pest|rodent|rats?|mice|"
+            r"cockroach\w*|roach\w*|bed ?bugs?|elevator|tenant|landlord|apartment|smoke (detector|alarm)|"
+            r"electrical|outlet|ceiling|plumbing|toilet|broken window|security deposit|evict\w*)\b")
+
+# Problem type from the description (and type field), first match wins. Physical problems are
+# checked before tenant-rights words, so "no heat, landlord ignoring us" counts as heat.
+PROBLEM_TYPES = [
+    # City shorthand for tenant-rights cases (POTA = Prohibited Acts, TRAO = relocation assistance,
+    # INRENT = rent increase) is checked first: those records are about rights, even if they mention repairs.
+    ("Eviction, notices & rent", r"\bPOTA\b|\bTRAO\b|\bINRENT\b|rights? inquiry|tenant rights"),
+    ("Heat & hot water", r"no heat|heat(er|ing)?\b|furnace|boiler|hot water|space heater"),
+    ("Mold, leaks & moisture", r"mold|mould|leak|moisture|damp|water damage|flood|roof"),
+    ("Plumbing & sewage", r"plumb|toilet|sewage|sewer|drain|clog|sink|shower|no water|water heater"),
+    ("Pests", r"\bpest|rodent|\brats?\b|\bmice\b|mouse|roach|bed ?bug|insect|infest"),
+    ("Electrical & fire safety", r"electric|outlet|wiring|\bpower\b|smoke (detector|alarm)|carbon monoxide|fire"),
+    ("Elevator & access", r"elevator|wheelchair|disab|accessib"),
+    ("Doors, windows & security", r"door|window|\block|security|intercom|gate"),
+    ("Structure & repairs", r"ceiling|\bwalls?\b|floor|stair|structur|repair|broken|\bholes?\b|crack|unfit|unsafe"),
+    ("Eviction, notices & rent", r"evict|notice|rent increase|raised? (the )?rent|lease|deposit|terminat|"
+                                 r"move out|just cause|relocat|retaliat|locked out|changed (the )?locks|tenant rights|"
+                                 r"rental agreement|rent\b"),
+]
+_problem_res = [(name, re.compile(rx, re.I)) for name, rx in PROBLEM_TYPES]
+
+
+def problem_type(text: str | None) -> str:
+    t = text or ""
+    for name, rx in _problem_res:
+        if rx.search(t):
+            return name
+    return "Other / not described"
+
+
+v = con.sql(f"""
+SELECT recordnum, recordtype, recordtypemapped, recordtypedesc, description,
+       CAST(opendate AS DATE) opened_date, CAST(lastinspdate AS DATE) last_inspection_date,
+       lastinspresult, statuscurrent, originaladdress1, originalzip,
+       TRY_CAST(latitude AS DOUBLE) lat, TRY_CAST(longitude AS DOUBLE) lon,
+       ({HOUSING_TYPES}) AS by_type
+FROM '{RAW}/violations.parquet'
+WHERE (({HOUSING_TYPES})
+       OR (recordtypedesc IS NULL AND recordtype <> 'Tenant Relocation'
+           AND regexp_matches(coalesce(description, ''), '{KEYWORDS}')))
+  AND CAST(opendate AS DATE) <= DATE '{TODAY}'          -- drop future-dated records
+""").df()
+v["by_type"] = v["by_type"].fillna(False)
+v["problem_type"] = (v["description"].fillna("") + " " + v["recordtypedesc"].fillna("")).map(problem_type)
+v["addr_key"] = v["originaladdress1"].map(normalize)
+v = v.drop(columns=["description"])                      # privacy: never ship tenant-written text
+con.register("v_df", v)
+
+# --------------------------------------------------------------------------- rentals + ZIP fill
+con.sql(f"""
+CREATE TABLE beats_raw AS SELECT beat, sector, first_precinct, geom FROM ST_Read('{RAW}/spd_beats.geojson')""")
+con.sql(f"""
+CREATE TABLE r AS
+SELECT x.permitnum, x.originaladdress1 address, norm_addr(x.originaladdress1) addr_key,
+       CASE WHEN x.originalzip ~ '^981[0-9][0-9]$' THEN x.originalzip END AS zip_reported,
+       TRY_CAST(x.rentalhousingunits AS INT) units,
+       TRY_CAST(x.registereddate AS DATE) registered_date, TRY_CAST(x.expiresdate AS DATE) expires_date,
+       TRY_CAST(x.latitude AS DOUBLE) lat, TRY_CAST(x.longitude AS DOUBLE) lon, b.beat
+FROM '{RAW}/rentals.parquet' x
+LEFT JOIN beats_raw b ON ST_Contains(b.geom, ST_Point(TRY_CAST(x.longitude AS DOUBLE), TRY_CAST(x.latitude AS DOUBLE)))
+""")
+
+
+def fill_zip(table: str, key: str) -> None:
+    """Fill missing/invalid ZIPs with the most common ZIP of the 5 nearest rentals that have one
+    (within ~1 km). Adds columns zip and zip_source."""
+    con.sql(f"""
+    CREATE OR REPLACE TABLE {table}_zipfill AS
+    WITH need AS (SELECT {key}, lat, lon FROM {table} WHERE zip_reported IS NULL AND lat IS NOT NULL),
+    cand AS (
+      SELECT n.{key}, r.zip_reported zip,
+             row_number() OVER (PARTITION BY n.{key}
+               ORDER BY (r.lat - n.lat)^2 + ((r.lon - n.lon) * 0.674)^2) rk
+      FROM need n JOIN r ON r.zip_reported IS NOT NULL
+       AND r.lat BETWEEN n.lat - 0.009 AND n.lat + 0.009 AND r.lon BETWEEN n.lon - 0.013 AND n.lon + 0.013)
+    SELECT {key}, mode(zip) zip FROM cand WHERE rk <= 5 GROUP BY 1""")
+    con.sql(f"""
+    CREATE OR REPLACE TABLE {table} AS
+    SELECT t.*, coalesce(t.zip_reported, f.zip) zip,
+           CASE WHEN t.zip_reported IS NOT NULL THEN 'Reported'
+                WHEN f.zip IS NOT NULL THEN 'Filled from nearest rentals' ELSE 'Unknown' END zip_source
+    FROM {table} t LEFT JOIN {table}_zipfill f USING ({key})""")
+
+
+fill_zip("r", "permitnum")
+
+# --------------------------------------------------------------------------- housing_records
+con.sql("""
+CREATE TABLE hr AS
+SELECT recordnum, recordtypemapped, recordtype, recordtypedesc, problem_type, by_type,
+       opened_date, last_inspection_date, lastinspresult, statuscurrent,
+       originaladdress1, addr_key, lat, lon,
+       CASE WHEN originalzip ~ '^981[0-9][0-9]$' THEN originalzip END zip_reported
+FROM v_df""")
+fill_zip("hr", "recordnum")
+con.sql(f"""
+CREATE TABLE housing_records AS
+SELECT h.recordnum AS record_id,
+       CASE recordtypemapped WHEN 'Case' THEN 'Violation' ELSE 'Complaint' END AS record_kind,
+       recordtype AS record_type,
+       coalesce(recordtypedesc, '(none)') AS record_categories,
+       CASE WHEN by_type THEN 'Record type' ELSE 'Description keywords' END AS matched_by,
+       problem_type,
+       CASE WHEN problem_type = 'Eviction, notices & rent' THEN 'Tenant rights'
+            WHEN problem_type = 'Other / not described' THEN 'Other'
+            ELSE 'Living conditions' END AS problem_group,
+       coalesce(recordtypedesc, '') ILIKE '%Emergency%' AS is_emergency,
+       opened_date, last_inspection_date, lastinspresult AS last_inspection_result,
+       statuscurrent AS status,
+       originaladdress1 AS address, zip, zip_source, lat, lon, b.beat,
+       '{RECORD_URL}' || h.recordnum AS record_url
+FROM hr h
+LEFT JOIN beats_raw b ON ST_Contains(b.geom, ST_Point(h.lon, h.lat))
+ORDER BY opened_date, record_id""")
+
+# --------------------------------------------------------------------------- rental_records (links)
+con.sql("""
+CREATE TABLE rental_records AS
+SELECT permit_id, record_id, min(match) AS match FROM (
+  SELECT r.permitnum permit_id, h.recordnum record_id, '1 Same address' match
+  FROM r JOIN hr h USING (addr_key)
+  UNION ALL
+  SELECT r.permitnum, h.recordnum, '2 Same parcel point'
+  FROM r JOIN hr h
+    ON h.lat BETWEEN r.lat - 0.00001 AND r.lat + 0.00001
+   AND h.lon BETWEEN r.lon - 0.00001 AND r.lon + 0.00001
+)
+GROUP BY ALL""")
+con.sql("UPDATE rental_records SET match = substr(match, 3)")
+con.sql("CREATE TABLE rental_records_out AS SELECT * FROM rental_records ORDER BY permit_id, record_id")
+
+# --------------------------------------------------------------------------- rentals
+con.sql(f"""
+CREATE TABLE rentals AS
+WITH c AS (
+  SELECT l.permit_id,
+    count(*) FILTER (WHERE h.record_kind = 'Complaint') complaints_all,
+    count(*) FILTER (WHERE h.record_kind = 'Violation') violations_all,
+    count(*) FILTER (WHERE h.record_kind = 'Complaint' AND h.opened_date > DATE '{TODAY}' - INTERVAL 3 YEAR) complaints_3y,
+    count(*) FILTER (WHERE h.record_kind = 'Violation' AND h.opened_date > DATE '{TODAY}' - INTERVAL 3 YEAR) violations_3y,
+    max(h.opened_date) FILTER (WHERE h.record_kind = 'Complaint') last_complaint_date,
+    max(h.opened_date) FILTER (WHERE h.record_kind = 'Violation') last_violation_date
+  FROM rental_records l JOIN housing_records h USING (record_id) GROUP BY 1)
+SELECT r.permitnum AS permit_id, r.address, r.zip, r.zip_source, r.units,
+       r.registered_date, r.expires_date, r.lat, r.lon, r.beat,
+       coalesce(c.complaints_all, 0) complaints_all, coalesce(c.violations_all, 0) violations_all,
+       coalesce(c.complaints_3y, 0) complaints_3y, coalesce(c.violations_3y, 0) violations_3y,
+       c.last_complaint_date, c.last_violation_date,
+       '{RECORD_URL}' || r.permitnum AS record_url
+FROM r LEFT JOIN c ON c.permit_id = r.permitnum
+ORDER BY permit_id""")
+
+# --------------------------------------------------------------------------- crime
+# 36 complete months, counted by SPD's own beat field (keeps redacted-location offenses).
+m = TODAY.year * 12 + (TODAY.month - 1)
+first_month = date((m - 36) // 12, (m - 36) % 12 + 1, 1)
+this_month = date(TODAY.year, TODAY.month, 1)
+con.sql(f"""
+CREATE TABLE crime AS
+SELECT CASE WHEN beat IS NULL OR beat IN ('', '-') THEN 'Unknown' ELSE beat END AS beat,
+       date_trunc('month', CAST(offense_date AS TIMESTAMP))::DATE AS offense_month,
+       CASE offense_category WHEN 'VIOLENT CRIME' THEN 'Violent'
+                             WHEN 'PROPERTY CRIME' THEN 'Property' ELSE 'Other' END AS crime_type,
+       offense_sub_category,
+       count(*)::INT AS offenses,
+       count(*) FILTER (WHERE TRY_CAST(latitude AS DOUBLE) IS NULL
+                           OR TRY_CAST(latitude AS DOUBLE) NOT BETWEEN 47.45 AND 47.76)::INT AS offenses_no_location
+FROM '{RAW}/crime.parquet'
+WHERE CAST(offense_date AS DATE) >= DATE '{first_month}' AND CAST(offense_date AS DATE) < DATE '{this_month}'
+GROUP BY ALL ORDER BY ALL""")
+
+# --------------------------------------------------------------------------- beats + zip_beats
+con.sql(f"""
+CREATE TABLE beats AS
+WITH p AS (SELECT beat, mode(precinct) precinct FROM '{RAW}/crime.parquet'
+           WHERE precinct NOT IN ('-', 'UNKNOWN', 'OOJ') GROUP BY 1)
+SELECT b.beat, b.sector, coalesce(p.precinct, b.first_precinct, 'n/a') AS precinct,
+       round(ST_Area_Spheroid(b.geom) / 1e6, 3) AS area_km2,
+       round(ST_Y(ST_Centroid(b.geom)), 5) AS center_lat, round(ST_X(ST_Centroid(b.geom)), 5) AS center_lon,
+       ST_AsGeoJSON(ST_ReducePrecision(ST_SimplifyPreserveTopology(b.geom, 0.00005), 0.00001)) AS shape_geojson
+FROM beats_raw b LEFT JOIN p USING (beat)
+ORDER BY beat""")
+con.sql("""
+CREATE TABLE zip_beats AS
+SELECT zip, beat, count(*)::INT rentals, sum(units)::INT units
+FROM rentals WHERE zip IS NOT NULL AND beat IS NOT NULL
+GROUP BY ALL ORDER BY ALL""")
+
+con.sql(f"""
+CREATE TABLE build_info AS
+SELECT DATE '{TODAY}' AS built_on,
+       (SELECT min(offense_month) FROM crime) AS crime_first_month,
+       (SELECT max(offense_month) FROM crime) AS crime_last_month,
+       (SELECT max(opened_date) FROM housing_records) AS housing_newest_record,
+       (SELECT max(registered_date) FROM rentals) AS rentals_newest_registration""")
+
+# --------------------------------------------------------------------------- write + checks
+TABLES = {"rentals": "rentals", "housing_records": "housing_records", "rental_records": "rental_records_out",
+          "crime": "crime", "beats": "beats", "zip_beats": "zip_beats", "build_info": "build_info"}
+MIN_ROWS = {"rentals": 20_000, "housing_records": 30_000, "rental_records": 20_000,
+            "crime": 10_000, "beats": 50, "zip_beats": 100, "build_info": 1}
+
+print(f"{'file':28s} {'rows':>9s} {'size':>9s}")
+total = 0
+for name, table in TABLES.items():
+    n = con.sql(f"SELECT count(*) FROM {table}").fetchall()[0][0]
+    if n < MIN_ROWS[name]:
+        raise SystemExit(f"CHECK FAILED: {name} has only {n} rows (expected >= {MIN_ROWS[name]}); nothing written")
+for name, table in TABLES.items():
+    path = OUT / f"{name}.parquet"
+    con.sql(f"COPY {table} TO '{path}' (FORMAT parquet, COMPRESSION zstd)")
+    n = con.sql(f"SELECT count(*) FROM {table}").fetchall()[0][0]
+    total += path.stat().st_size
+    print(f"{name + '.parquet':28s} {n:>9,} {path.stat().st_size/1e6:8.2f}M")
+print(f"{'TOTAL':28s} {'':>9s} {total/1e6:8.2f}M   (GitHub: 100 MB per file, ~1 GB per Pages site)")
