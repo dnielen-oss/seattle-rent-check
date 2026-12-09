@@ -65,6 +65,7 @@ Building orders; plus untyped records whose description mentions a housing probl
 
 | Column | Meaning |
 |---|---|
+| `crime_row_id` | Row key (needed so totals stay right when a beat belongs to several ZIP codes). |
 | `beat` | SPD's own beat field on the offense. `Unknown` when blank, `OOJ` = outside jurisdiction. Using this field instead of the map location keeps offenses whose location is redacted. |
 | `offense_month` | First day of the month the offense happened. Dec 2023 to Nov 2026 for the current build. |
 | `crime_type` | `Violent`, `Property` or `Other` (SPD's Offense Category). Simple assault, drugs, fraud and "not a crime" reports are in Other. |
@@ -93,4 +94,4 @@ the ZIP itself.
 
 ## build_info.parquet: one row
 
-`built_on`, `crime_first_month`, `crime_last_month`, `housing_newest_record`, `rentals_newest_registration`.
+`built_on`, `crime_first_month`, `crime_last_month`, `crime_months` (36: "per year" = total × 12 ÷ this), `housing_newest_record`, `rentals_newest_registration`.
