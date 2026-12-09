@@ -754,3 +754,91 @@ properties had a violation?") and About this data.
 
 Code names, query names and the page address (`building.html?$BUILDING=…`) are unchanged, so old
 links keep working.
+
+## 36. One job per part, short steps, and the "Puget Sound" palette
+
+**No repetition.** Each part of a page has one job:
+- **"Your selection" panel:** what you picked and how it rates. With no ZIP it is one slim line:
+  "Showing all of Seattle. Pick a ZIP code to see how it rates." With a ZIP it shows the neighborhoods,
+  the three ratings and the workers-and-visitors note, with no rent or problem types. While its data
+  loads it shows "…", not "Not enough data".
+- **Cards:** the numbers.
+  - The main page has 4 equal cards: Typical rent, Rental properties, Violations, Violent crimes a year.
+  - "Properties with a violation" is folded into the Violations card ("About 29 in the last 3 years,
+    at 16 in 100 properties"), followed by "Most common: …".
+  - When the share of properties and the rate per home point opposite ways and the ZIP is mostly large
+    buildings (more than 1.5× Seattle's homes per property), the card adds "Mostly large buildings here:
+    more have a violation, fewer per home." 98101 shows it. A matching line covers ZIPs of mostly houses.
+- **Headings and sentences:**
+  - "At a glance: all of Seattle" is just "At a glance".
+  - Map and chart sentences describe the map or chart, not the cards' numbers ("The amber outline
+    marks the areas around 98101…", "Darker boxes are seasons with more of that crime than usual.").
+  - The Crime and Housing ZIP sentences no longer compare per area ("about the Seattle average"),
+    which could contradict the per-resident or ranked rating in the panel. They now state the numbers.
+- **Property page:** the verdict judges ("The city found violations here in the last 3 years") and
+  the cards count. The repeated crime box is gone.
+- **Rentals cards:**
+  - "Rental properties that are houses" (already the chart's bars) is now "Typical rent".
+  - "ZIP with the most rental homes" (already the list's first item) is now "Homes per property".
+
+**Steps.** Three short steps per page, as links to their sections, in equal columns. They wrap rather
+than being cut off: at 1024 px they fit on one line, and on a phone they stack and step 3 takes two
+lines. The map tip is a small hint next to the map controls.
+
+**Phones.** Under 640 px the header, filters and panel scroll away instead of staying pinned (pinned,
+they covered most of the screen), and the cards stack in one column.
+
+**Palette: "Puget Sound"** (Seattle-inspired colors only; no team names or marks). All colors live in
+one palette in `shared/ui.jsx` (`PALETTE = "P"`), used by every page, map and chart.
+
+| Role | Color |
+|---|---|
+| Header bar | #2C5F7C; tab underline ice blue #A8DDEB |
+| Headings, pressed buttons | #1F4E6E |
+| Page and cards | white |
+| Filter bar | ice #E6F2F7 |
+| Accent (links, focus) | #1E6E8E |
+| Crime | violent #7E3A86, property #B98ABF (text #8C4A94) |
+| Violations | #12735A |
+| Complaints | #6DC4A2 (text #1A7A5F) |
+| What you picked | amber #E69F00, used only for that (no longer the current-tab underline) |
+| Rent | #E3F1F7 → #6FA8C4 → #1F4E6E |
+| "Too few" gray | #DCE4EA |
+
+- **Contrast:** every text color is at least 4.5:1 on white and on the filter bar. The first accent,
+  #2E86AB, was 3.6:1, so it is #1E6E8E.
+- **Other option:** an "Evergreen" option (forest green and slate on warm off-white, with teal housing
+  and wine crime) was compared and not chosen. It stays in the palette code.
+- **An earlier mistake:** a first pair of options looked identical. Several frame colors (cards, panel,
+  page, header text) were still fixed, so only small hue shifts showed. All frame colors are in the
+  palette now.
+
+## 37. One number per meaning across pages, and a Zillow link
+
+**Counts that differed, and why.**
+- **Rental properties: 25,609 (main) vs 25,607 (Rentals).** The Rentals size chart leaves out
+  properties that list 0 rental homes (8211 20th Ave NE, 3637 48th Ave SW). Its card reused that
+  total. The Rentals cards now use all 25,609 (query `rentals_total`); only the size chart leaves the
+  2 out, as its About says.
+- **Violations "in the last 3 years": about 610 (main) vs 599 (Housing).** The main page counts the last
+  36 months (608); the Housing trend counts calendar years 2024–2026 (599, vs 404 in 2021–2023). The
+  Housing card and trend sentence now name their years instead of saying "last 3 years".
+- **Areas around a ZIP: 6 (main) vs 8 (Crime) for 98101.** The Crime page still used every area holding
+  any of the ZIP's rentals. It now uses the 5% rule (`zip_beats`, #32), like the main page, the ratings
+  and the crime cards.
+- **Checked, same everywhere:** rental homes (202,691, "about 203,000"), property crimes a year
+  (37,674, "about 38,000"), typical rent ($2,030), 98103's properties (2,863) and 98101's 17 properties
+  with a violation (card, dots and list).
+
+**Zillow link.** When a ZIP is shown in the "Your selection" panel (also on the property page, for the
+property's ZIP), a small link reads "See rentals in 98103 on Zillow ↗". It opens Zillow's own rental
+search for that ZIP (`https://www.zillow.com/homes/for_rent/98103_rb/`) in a new tab. Nothing from
+Zillow is copied or stored.
+
+**Checking the link:**
+- Every link is built the same way from the 5-digit ZIP code.
+- Opened in a browser, the 98103 link showed "Rental Listings in 98103".
+- A second automated visit was refused by Zillow's bot check, so the other ZIP codes were not opened
+  one by one. The bot check was not bypassed.
+
+**Checked:** numbers above in DuckDB and on the pages; no console errors; no banned words outside About.

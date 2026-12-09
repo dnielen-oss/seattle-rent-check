@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { useUrlState } from "@malloyyo/dashboard";
-import { C, PageShell, FilterBar, Switch, FriendlyError, Tile, HowTo, fmt, rounded, selectedZip, rentIsApprox, rentText } from "./shared/ui.jsx";
+import { C, PageShell, FilterBar, Switch, FriendlyError, Tile, HowTo, fmt, fmt1, rounded, selectedZip, rentIsApprox, rentText } from "./shared/ui.jsx";
 import { useRows, Chart, chartConfig } from "./shared/charts.jsx";
 import { AreaMap, Legend } from "./shared/map.jsx";
 import { RankedList, usePick } from "./shared/ranked.jsx";
@@ -8,7 +8,7 @@ import { SelectionPanel } from "./shared/selection.jsx";
 import { mostlyText } from "./shared/problems.jsx";
 
 // Rent layer colors, the same as the main map: light blue to navy in straight steps.
-const RENT_SCALE = [[0, "#DCE6F4"], [0.5, "#6F8DB8"], [1, C.navy]];
+const RENT_SCALE = [[0, C.rentLight], [0.5, C.rentMid], [1, C.rentDark]];
 
 // Explore: Rentals (queries in rentals.malloy). Wording rules: DECISIONS.md #21. Counts with no crime
 // or housing meaning are slate gray (#17); violations stay green.
@@ -60,6 +60,7 @@ export default function Dashboard({ givens }) {
   const [years, setYears] = useUrlState("years", "3");
   const recent = years === "3";
   const sizes = useRows("rentals_by_size", givens);
+  const totals = useRows("rentals_total", givens).rows[0]; // all properties, as on the main page
   const byZip = useRows("rentals_by_zip");
   const shapes = useRows("zip_shapes");
   const rentsQ = useRows("zip_rents");
@@ -120,29 +121,29 @@ export default function Dashboard({ givens }) {
 
   return (
     <PageShell current="rentals" filtersBar={filtersBar}
-               panel={<SelectionPanel givens={givens} show={["ratings", "rent", "problems"]} recent={years === "3"} />}>
+               panel={<SelectionPanel givens={givens} />}>
       <header>
         <h1>Rental properties</h1>
         <p className="rh-lead">See what kinds of rentals there are, where they are, and how many had problems.</p>
       </header>
       <HowTo steps={[
-        { text: "Pick a ZIP code or building size in the bar above.", target: "filters" },
-        { text: "Read the cards: rental homes, houses and big buildings.", target: "cards" },
-        { text: "See which kinds of properties hold most rental homes.", target: "kinds" },
-        { text: "Use the ZIP map. Switch to typical rent and click a ZIP for details above.", target: "zipmap" },
+        { text: "Pick a ZIP code or size.", target: "filters" },
+        { text: "Check the cards and chart.", target: "cards" },
+        { text: "Click a ZIP on the map.", target: "zipmap" },
       ]} />
       <FriendlyError errors={[sizes.error, byZip.error, shapes.error]} />
 
       <div className="rh-tiles" id="cards">
         <Tile q="Rental homes" value={totalH ? fmt(totalH) : "…"}
-              line={zip && allHomes ? `In ${fmt(totalB)} properties, ${pctOf(totalH, allHomes)}% of Seattle's rental homes.` : `In ${fmt(totalB)} rental properties.`} />
-        <Tile q="Rental properties that are houses" value={groups[0].buildings ? `${pctOf(groups[0].buildings, totalB)}%` : "…"}
-              line="Houses have 1 rental home: a house, an ADU or one condo." />
+              line={totals ? (zip && allHomes ? `In ${fmt(totals.building_count)} properties, ${pctOf(totalH, allHomes)}% of Seattle's rental homes.` : `In ${fmt(totals.building_count)} rental properties.`) : ""} />
+        <Tile q={zip ? `Typical rent in ${zip}` : "Typical rent in Seattle"} color={C.rentDark}
+              value={zip ? (rents.get(zip) ? rentText(rents.get(zip).median_rent, rents.get(zip).rent_moe) : "–") : rentInfo ? `$${fmt(rentInfo.seattle_median_rent)}` : "…"}
+              unit="a month"
+              line={zip && rentInfo ? `Seattle: $${fmt(rentInfo.seattle_median_rent)}.` : "Rent paid by renters, including utilities."} />
         <Tile q="Rental homes in buildings with 50+" value={big ? `${pctOf(big.homes, totalH)}%` : "…"}
               line={big ? `${fmt(big.buildings)} properties have 50 or more homes.` : ""} />
-        <Tile q={zip ? `Rank of ${zip} by rental homes` : "ZIP with the most rental homes"}
-              value={zip ? (rank ? ordinal(rank) : "–") : zr[0] ? zr[0].zip : "…"}
-              line={zip ? `Of ${zr.length} ZIP codes. Most: ${zr[0] ? zr[0].zip : ""}.` : zr[0] ? `About ${rounded(zr[0].homes)} rental homes.` : ""} />
+        <Tile q="Homes per property" value={totals ? fmt1(Number(totals.unit_count) / Number(totals.building_count)) : "…"} unit="on average"
+              line={zip && allHomes ? `Seattle: ${fmt1(allHomes / zr.reduce((a, r) => a + r.buildings, 0))}.` : "Houses count as 1 home."} />
       </div>
 
       <section className="rh-card" id="kinds">
@@ -163,14 +164,14 @@ export default function Dashboard({ givens }) {
           {layer === "rent"
             ? (byRent.length ? (zip && rents.get(zip)
                 ? <>Typical rent in {zip} is <b>{rentText(rents.get(zip).median_rent, rents.get(zip).rent_moe)}</b> a month. Seattle: ${fmt(rentInfo && rentInfo.seattle_median_rent)}.</>
-                : <>Rent is highest in <b>{byRent[0].id}</b>: about ${fmt(byRent[0].rent)} a month. Seattle: ${fmt(rentInfo && rentInfo.seattle_median_rent)}.</>) : "Loading…")
+                : <>Darker ZIP codes have higher typical rent. Click one for its ratings.</>) : "Loading…")
             : zr.length ? (zip && mine
               ? <>{zip} has {rounded(mine.homes)} rental homes, {pctOf(mine.homes, allHomes)}% of Seattle's.</>
-              : <>Rentals are most packed in and around downtown. <b>{zr[0].zip}</b> has the most.</>)
+              : <>Rentals are most packed in and around downtown.</>)
             : "Loading…"}
         </p>
         <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 560px) minmax(240px, 1fr)", gap: 24, alignItems: "start" }}>
-          <AreaMap rows={mapRows} light={layer === "rent" ? "#E8EEF7" : C.rentalLight} dark={layer === "rent" ? C.navy : C.rentalDark}
+          <AreaMap rows={mapRows} light={layer === "rent" ? C.rentLight : C.rentalLight} dark={layer === "rent" ? C.rentDark : C.rentalDark}
                    picked={zip ? [zip] : []} height={640} opacity={layer === "rent" ? 0.72 : 0.65} pick={pick} focus={focus} onPick={setPick}
                    zmin={layer === "rent" ? rentLo : 0} colorscale={layer === "rent" ? RENT_SCALE : undefined}
                    ariaLabel={layer === "rent" ? "Map of Seattle ZIP codes shaded by typical rent" : "Map of Seattle ZIP codes shaded by number of rental homes"}

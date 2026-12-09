@@ -32,7 +32,7 @@ function RecordsTable({ title, color, rows, empty, intro, cutoff }) {
                 return (
                   <tr key={r.record_id} style={old ? { color: C.sub } : undefined}>
                     <td style={{ whiteSpace: "nowrap", fontWeight: old ? 400 : 600 }}>{fmtDay(r.opened)}</td>
-                    <td>{r.problem_type}{r.is_emergency ? <span style={{ marginLeft: 8, fontSize: 11, fontWeight: 700, color: C.text, background: "#E6E9EE", borderRadius: 4, padding: "1px 6px", letterSpacing: ".04em" }}>EMERGENCY</span> : null}
+                    <td>{r.problem_type}{r.is_emergency ? <span style={{ marginLeft: 8, fontSize: 11, fontWeight: 700, color: C.text, background: C.line, borderRadius: 4, padding: "1px 6px", letterSpacing: ".04em" }}>EMERGENCY</span> : null}
                       {r.match !== "Same address" ? <div style={{ fontSize: 12, color: C.sub }}>Filed at {titleAddress(r.record_address)} (same lot)</div> : null}</td>
                     <td>{r.record_type}</td>
                     <td>{r.status || "–"}</td>
@@ -120,7 +120,7 @@ export default function Dashboard({ givens }) {
     const share = city ? inHundred(city.buildings_with_violation_3y, city.building_count) : null;
     verdict = (
       <section className="rh-verdict" aria-live="polite">
-        <h2><span style={{ color: C.violation }}>{plural(v3, "violation")}</span> and <span style={{ color: C.complaintText }}>{plural(c3, "complaint")}</span> in the last 3 years</h2>
+        <h2>{v3 > 0 ? <>The city found <span style={{ color: C.violation }}>violations</span> here in the last 3 years</> : <>Complaints, but <span style={{ color: C.violation }}>no violations</span>, in the last 3 years</>}</h2>
         <p>{v3 > 0 ? <>Only {share} in 100 Seattle rental properties had a violation.</> : <>The city hasn't found a violation here.</>}</p>
       </section>
     );
@@ -132,7 +132,7 @@ export default function Dashboard({ givens }) {
 
   return (
     <PageShell current="building" filtersBar={filtersBar}
-               panel={<SelectionPanel givens={givens} show={["ratings", "rent", "problems"]} fallbackZip={b ? b.zip_code : null} />}>
+               panel={<SelectionPanel givens={givens} fallbackZip={b ? b.zip_code : null} />}>
       <header>
         <h1>{found ? titleAddress(b.building_name) : "Property record"}</h1>
         {found ? <p className="rh-lead">{plural(units, "rental home")} · Seattle, WA {b.zip_code}</p> : null}
@@ -160,14 +160,6 @@ export default function Dashboard({ givens }) {
           <RecordsTable title="Complaints" color={C.complaintText} rows={complaints} cutoff={cutoff}
             intro="Problems someone reported. Not checked yet."
             empty="No complaints since 2003." />
-
-          <section className="rh-card">
-            <h3>How much crime is nearby?</h3>
-            <p className="rh-answer">
-              {myBeat ? <><b style={{ color: C.violent }}>Violent crime</b> is {vsAverage(myBeat.violent_per_year, avgV)}.</> : "No crime data for this property's area."}
-            </p>
-            {myBeat ? <p className="rh-note" style={{ marginTop: 0 }}>{fmt(myBeat.violent_per_year)} violent and {fmt(myBeat.property_per_year)} property crimes a year, in this property's police area.</p> : null}
-          </section>
 
           <section className="rh-card">
             <h3>City rental records</h3>

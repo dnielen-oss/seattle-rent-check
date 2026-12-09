@@ -14,7 +14,7 @@ export function useRows(query, givens) {
 export const chartConfig = {
   view: { stroke: null },
   font: "system-ui, -apple-system, Segoe UI, sans-serif",
-  axis: { labelColor: C.sub, titleColor: C.sub, gridColor: "#E6E9EE", domainColor: "#D0D5DD", tickColor: "#D0D5DD", labelFontSize: 12, titleFontWeight: 500 },
+  axis: { labelColor: C.sub, titleColor: C.sub, gridColor: C.line, domainColor: C.border, tickColor: C.border, labelFontSize: 12, titleFontWeight: 500 },
   legend: { labelColor: C.text, labelFontSize: 12, orient: "top", title: null },
 };
 
@@ -61,7 +61,7 @@ export function TipBox({ children }) {
 // A chart from rows, with instant hover numbers: nothing (not raw errors) while loading or on failure.
 export function Chart({ spec, rows }) {
   const chart = React.useMemo(() => (rows && rows.length ? <VegaChart spec={spec} data={rows} /> : null), [spec, rows]);
-  if (!chart) return <div style={{ height: spec.height || 200, background: "#F6F7F9", borderRadius: 6 }} />;
+  if (!chart) return <div style={{ height: spec.height || 200, background: C.line, borderRadius: 6 }} />;
   return <TipBox>{chart}</TipBox>;
 }
 

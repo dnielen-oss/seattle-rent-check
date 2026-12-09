@@ -8,6 +8,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import Plotly from "plotly.js-dist-min";
 import { boundsOf } from "./ranked.jsx";
+import { C, rgba } from "./ui.jsx";
 
 // Resolve when the map's style has loaded (or after 10 s, so a missing basemap can't block forever).
 function styleReady(el) {
@@ -110,9 +111,9 @@ export function SafeMap({ traces, view, height, viewKey, onHover, onClick, ariaL
 
   return (
     <div style={{ position: "relative" }} onMouseMove={onMove}>
-      <div ref={ref} role="img" aria-label={ariaLabel} style={{ width: "100%", height, borderRadius: 8, overflow: "hidden", background: "#EEF1F4" }} />
+      <div ref={ref} role="img" aria-label={ariaLabel} style={{ width: "100%", height, borderRadius: 8, overflow: "hidden", background: C.chrome }} />
       {failed ? (
-        <div style={{ position: "absolute", left: 12, right: 12, top: 12, background: "#fff", border: "1px solid #D0D5DD", borderLeft: "6px solid #C9A227",
+        <div style={{ position: "absolute", left: 12, right: 12, top: 12, background: C.card, border: `1px solid ${C.border}`, borderLeft: `6px solid ${C.none}`,
           borderRadius: 8, padding: "8px 12px", fontSize: 14 }}>
           The map didn't load. Please reload the page.
         </div>
@@ -172,13 +173,13 @@ export function AreaMap({ rows, light, dark, zmax, zmin = 0, colorscale, picked 
   const focusOn = focus && focus !== pick && rows.some((r) => r.id === focus);
   const traces = React.useMemo(() => [
     { name: "none", geojson: geo, locations: noValue.map((r) => r.id), z: noValue.map(() => 0),
-      colorscale: [[0, "#E5E7EB"], [1, "#E5E7EB"]], marker: { opacity: 0.8, line: { width: 0.8, color: "#ffffff" } }, hoverinfo: "none" },
+      colorscale: [[0, C.noData], [1, C.noData]], marker: { opacity: 0.8, line: { width: 0.8, color: "#ffffff" } }, hoverinfo: "none" },
     { name: "areas", geojson: geo, locations: withValue.map((r) => r.id), z: withValue.map((r) => Number(r.value)),
       zmin, zmax: max, colorscale: colorscale || scale(light, dark), marker: { opacity, line: { width: 0.8, color: "#ffffff" } }, hoverinfo: "none" },
     { name: "picked", geojson: geo, locations: [...pickedSet], z: [...pickedSet].map(() => 0),
-      colorscale: [[0, "rgba(0,0,0,0)"], [1, "rgba(0,0,0,0)"]], marker: { line: { width: 3.5, color: "#E69F00" } }, hoverinfo: "skip" },
+      colorscale: [[0, "rgba(0,0,0,0)"], [1, "rgba(0,0,0,0)"]], marker: { line: { width: 3.5, color: C.picked } }, hoverinfo: "skip" },
     ...(focusOn ? [{ name: "focus", geojson: geo, locations: [focus], z: [0],
-      colorscale: [[0, "rgba(11,37,69,0.12)"], [1, "rgba(11,37,69,0.12)"]], marker: { line: { width: 3, color: "#0B2545" } }, hoverinfo: "skip" }] : []),
+      colorscale: [[0, rgba(C.navy, 0.12)], [1, rgba(C.navy, 0.12)]], marker: { line: { width: 3, color: C.navy } }, hoverinfo: "skip" }] : []),
   ], [geo, rows, light, dark, max, zmin, colorscale, picked.join("|"), pick, focusOn ? focus : ""]);
   const pickRow = pick ? rows.find((r) => r.id === pick) : null;
   const view = React.useMemo(() => (pickRow ? fitBounds(boundsOf(pickRow.shape), width, height, 1.8) : fitBounds(SEATTLE_BOUNDS, width, height)),
@@ -204,7 +205,7 @@ export function Legend({ light, dark, left, right, width = 260, background }) {
   return (
     <div style={{ marginTop: 8 }}>
       <div style={{ height: 12, width, borderRadius: 3, background: background || gradient(light, dark) }} />
-      <div style={{ display: "flex", justifyContent: "space-between", width, fontSize: 12, color: "#4B5563" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", width, fontSize: 12, color: C.sub }}>
         <span>{left}</span><span>{right}</span>
       </div>
     </div>

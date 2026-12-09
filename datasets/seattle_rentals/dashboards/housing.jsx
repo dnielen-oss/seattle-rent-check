@@ -39,9 +39,9 @@ const dotSpec = {
   autosize: { type: "fit", contains: "padding", resize: true },
   config: chartConfig,
   encoding: { y: { field: "problem", type: "nominal", sort: { field: "v", order: "descending" }, title: null,
-    axis: { labelLimit: 220, labelFontSize: 12.5, labelColor: C.text, ticks: false, domain: false, grid: true, gridColor: "#F0F2F5" } } },
+    axis: { labelLimit: 220, labelFontSize: 12.5, labelColor: C.text, ticks: false, domain: false, grid: true, gridColor: C.line } } },
   layer: [
-    { mark: { type: "rule", color: "#C9CED6", strokeWidth: 2 },
+    { mark: { type: "rule", color: C.border, strokeWidth: 2 },
       encoding: { x: { field: "v", type: "quantitative", title: "Share of all records of that kind", axis: { format: ".0%", tickCount: 5 } }, x2: { field: "c" } } },
     { transform: [{ fold: ["v", "c"], as: ["kind", "share"] }, { calculate: "datum.kind === 'v' ? 'Violations' : 'Complaints'", as: "Kind" },
         { calculate: "datum.kind === 'v' ? datum.vn : datum.cn", as: "count" }],
@@ -95,7 +95,7 @@ export default function Dashboard({ givens }) {
   // ZIP map: violations (or complaints) per 1,000 homes.
   const vField = isV ? (recent ? "violation_count_3y" : "violation_count") : (recent ? "complaint_count_3y" : "complaint_count");
   const kColor = isV ? C.violation : C.complaintText;
-  const kLight = isV ? "#E3F4EC" : "#EEF8F3", kDark = isV ? C.violation : "#2C9A79";
+  const kLight = isV ? C.violLight : C.housingSoft, kDark = isV ? C.violation : C.complaint;
   const kWord = isV ? "violation" : "complaint";
   const stats = new Map(zips.rows.map((r) => [r.zip, r]));
   const cityRate = zips.rows.length ? (1000 * zips.rows.reduce((s, r) => s + Number(r[vField]), 0)) / zips.rows.reduce((s, r) => s + Number(r.unit_count), 0) : null;
@@ -113,23 +113,22 @@ export default function Dashboard({ givens }) {
 
   return (
     <PageShell current="housing" filtersBar={filtersBar}
-               panel={<SelectionPanel givens={givens} show={["ratings", "problems"]} kind={kind} recent={recent} />}>
+               panel={<SelectionPanel givens={givens} />}>
       <header>
         <h1>Housing problems at rentals</h1>
         <p className="rh-lead">See how housing problems change, what they are, and where they happen.</p>
       </header>
       <HowTo steps={[
-        { text: "Pick a ZIP code, building size or years in the bar above.", target: "filters" },
-        { text: "Read the cards: the change in violations and the most common problems.", target: "cards" },
-        { text: "Check the trend to see if problems are getting better or worse.", target: "trend" },
-        { text: "Use the ZIP map. Click a ZIP to see its top problems in the panel above.", target: "zipmap" },
+        { text: "Pick a ZIP code or filter.", target: "filters" },
+        { text: "Check the cards and trend.", target: "cards" },
+        { text: "Click a ZIP on the map.", target: "zipmap" },
       ]} />
       <FriendlyError errors={[byYear.error, types.error, zips.error, shapes.error, openQ.error, zipProblems.error]} />
 
       <div className="rh-tiles" id="cards">
         <Tile q="Change in violations" color={C.violation}
               value={vPct == null ? "…" : `${vPct > 0 ? "+" : ""}${vPct}%`}
-              line={lastYear ? `${fmt(vNow)} in the last 3 years, ${fmt(vBefore)} in the 3 before.` : ""} />
+              line={lastYear ? `${fmt(vNow)} in ${lastYear - 2}–${lastYear}, ${fmt(vBefore)} in ${lastYear - 5}–${lastYear - 3}.` : ""} />
         <Tile q="Most common violation" color={C.violation} value={<span style={{ fontSize: 22 }}>{topV ? topV.problem : "…"}</span>}
               line={topV ? `${Math.round(100 * topV.v)}% of violations, ${when.toLowerCase()}.` : ""}
               line2={topV ? then(byV[1], "v").trim() : ""} />
@@ -143,7 +142,7 @@ export default function Dashboard({ givens }) {
       <section className="rh-card" id="trend">
         <h3>Are housing problems getting better or worse?</h3>
         <p className="rh-answer">
-          {vChange && cChange ? <>Last 3 years vs. the 3 before: <b style={{ color: C.violation }}>violations {vChange}</b>, <b style={{ color: C.complaintText }}>complaints {cChange}</b>.</> : "Loading…"}
+          {vChange && cChange ? <>{lastYear - 2}–{lastYear} vs. {lastYear - 5}–{lastYear - 3}: <b style={{ color: C.violation }}>violations {vChange}</b>, <b style={{ color: C.complaintText }}>complaints {cChange}</b>.</> : "Loading…"}
         </p>
         <SizedChart rows={yr} make={trendSpec} height={290} />
         <p className="rh-note">Each year since 2018{zip ? `, ${zip}` : ""}.</p>
@@ -165,10 +164,8 @@ export default function Dashboard({ givens }) {
         </div>
         <p className="rh-answer">
           {top && cityRate ? (mine && mine.value != null
-            ? <>{zip} has {fmt1(mine.value)} {kWord}s per 1,000 homes, {vsAverage(mine.value, cityRate)}.{" "}
-                {topType(zipProblems.rows, zip, kind) ? <>Most common: <b>{topType(zipProblems.rows, zip, kind)}</b>.</>
-                  : topType(zipProblems.rows, zip, kind) === "" ? "Too few records to say which problem is most common." : null}</>
-            : <><b>{top.id}</b> has the most: {fmt1(top.value)} per 1,000 homes, {vsAverage(top.value, cityRate)}.</>)
+            ? <>{zip} has {fmt1(mine.value)} {kWord}s per 1,000 homes. Seattle: {fmt1(cityRate)}.</>
+            : <>Darker ZIP codes have more {kWord}s per 1,000 homes. Click one for its ratings.</>)
             : "Loading…"}
         </p>
         <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 560px) minmax(240px, 1fr)", gap: 24, alignItems: "start" }}>
@@ -184,7 +181,7 @@ export default function Dashboard({ givens }) {
             <div className="rh-flabel">{isV ? "Violations" : "Complaints"} per 1,000 homes</div>
             <Legend light={kLight} dark={kDark} left="0" right={ranked.length ? fmt1(ranked[0].value) : ""} />
             <div style={{ marginTop: 14, display: "grid", gap: 6, fontSize: 13 }}>
-              <span className="rh-key"><span className="rh-swatch" style={{ background: "#E5E7EB" }} />Too few rental homes</span>
+              <span className="rh-key"><span className="rh-swatch" style={{ background: C.noData }} />Too few rental homes</span>
               {zip ? <span className="rh-key"><span className="rh-swatch" style={{ border: `2px solid ${C.picked}` }} />{zip}</span> : null}
             </div>
             <div className="rh-flabel" style={{ marginTop: 20 }}>Most {kWord}s</div>

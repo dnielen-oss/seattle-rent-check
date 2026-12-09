@@ -3,13 +3,12 @@
 //   1. an item clicked on a map or in a map's list (the page address's "pick": a ZIP or a police area);
 //   2. the ZIP filter (or, on the building page, the building's ZIP);
 //   3. Seattle, with a prompt to pick a ZIP.
-// For a ZIP: its main neighborhoods, the three ratings (violent crime, property crime, violations; never
-// combined), typical rent vs Seattle, the top 3 housing problems, and the workers-and-visitors note.
-// `show` picks the facts that fit the page. Queries: panel_* in each page's .malloy (DECISIONS.md #33).
+// One job: what you picked and how it rates. For a ZIP: its main neighborhoods, the three ratings
+// (violent crime, property crime, violations; never combined) and the workers-and-visitors note. No
+// rent or problem types here: the cards show those (DECISIONS.md #36). Queries: panel_* in each page's .malloy (DECISIONS.md #33).
 import React, { useState } from "react";
 import { useQuery } from "@malloyyo/dashboard";
-import { C, fmt, fmt1, rentIsApprox, rentText, selectedZip, rounded, average } from "./ui.jsx";
-import { topProblems, shareWords, MIN_RECORDS } from "./problems.jsx";
+import { C, fmt, selectedZip, rounded, average } from "./ui.jsx";
 import { usePick } from "./ranked.jsx";
 
 export const MIN_HOMES = 500; // ZIPs with fewer rental homes get "Not enough data"
@@ -21,39 +20,36 @@ export function fifth(values, mine) {
   return Math.min(4, Math.floor((5 * below) / values.length));
 }
 export const isZipId = (id) => /^\d{5}$/.test(String(id || ""));
+// Zillow's rental search for one ZIP code ("_rb" = search by place), e.g. /homes/for_rent/98103_rb/.
+export const zillowUrl = (zip) => `https://www.zillow.com/homes/for_rent/${encodeURIComponent(zip)}_rb/`;
 const rows = (q) => q.rows || [];
 
-function Rating({ label, color, step, title }) {
+function Rating({ label, color, step, title, loading }) {
   return (
     <div className="rh-sel-rating" title={title}>
       <div className="rh-sel-k">{label}</div>
-      <div className="rh-sel-v" style={{ color: step == null ? C.sub : color }}>{step == null ? "Not enough data" : STEP_SHORT[step]}</div>
-      {step == null ? null : (
+      <div className="rh-sel-v" style={{ color: step == null ? C.sub : color }}>{loading ? "…" : step == null ? "Not enough data" : STEP_SHORT[step]}</div>
+      {loading || step == null ? null : (
         <div className="rh-scale rh-scale-sm" aria-hidden="true">
-          {STEPS.map((t, i) => <span key={t} style={{ background: i === step ? color : "#E3E7ED" }} />)}
+          {STEPS.map((t, i) => <span key={t} style={{ background: i === step ? color : C.border }} />)}
         </div>
       )}
     </div>
   );
 }
 
-export function SelectionPanel({ givens, show = ["ratings", "rent", "problems"], kind = "violation", recent = true, fallbackZip = null }) {
+export function SelectionPanel({ givens, fallbackZip = null }) {
   const [open, setOpen] = useState(true);
   const [pick] = usePick();
   const zipsQ = useQuery({ query: "panel_zips" });
   const crimeQ = useQuery({ query: "panel_crime" });
   const housingQ = useQuery({ query: "panel_housing", givens });
-  const probQ = useQuery({ query: recent ? "panel_problems_3y" : "panel_problems_all", givens });
-  const rentsQ = useQuery({ query: "panel_rents" });
   const infoQ = useQuery({ query: "panel_info" });
   const areasQ = useQuery({ query: "panel_areas" });
   const info = rows(infoQ)[0];
-  const seattleRent = info ? Number(info.seattle_median_rent) : null;
 
   const zip = isZipId(pick) ? pick : !pick ? (selectedZip(givens) || fallbackZip) : null;
   const area = pick && !isZipId(pick) ? rows(areasQ).find((a) => a.beat === pick) : null;
-  const kWord = kind === "complaint" ? "complaint" : "violation";
-  const when = recent ? "last 3 years" : "since 2003";
 
   // ── header line ──
   let title, sub;
@@ -74,13 +70,7 @@ export function SelectionPanel({ givens, show = ["ratings", "rent", "problems"],
   const visitorNote = zip && mineC && Number(mineC.visitor_areas) > 0;
 
   // ── rent ──
-  const rz = zip ? rows(rentsQ).find((r) => r.zip === zip) : null;
 
-  // ── top 3 problems: the ZIP's, or Seattle's when no ZIP ──
-  const prob = rows(probQ);
-  const ALL = "Seattle";
-  const probRows = zip ? prob : prob.map((r) => ({ ...r, zip: ALL }));
-  const tp = prob.length ? topProblems(probRows, zip || ALL, kind, 3) : null;
 
   // ── a police area ──
   const areas = rows(areasQ);
@@ -90,9 +80,17 @@ export function SelectionPanel({ givens, show = ["ratings", "rent", "problems"],
   const areaRate = area && Number(area.population) > 0 ? (1000 * (Number(area.violent_per_year) + Number(area.property_per_year))) / Number(area.population) : null;
   const areaBusy = area && Number(area.population) < 6000 && areaRate != null && cityRate != null && areaRate > 2 * cityRate;
 
-  const loading = zipsQ.loading || crimeQ.loading || housingQ.loading || probQ.loading;
-  const has = (k) => show.includes(k);
 
+  const ratingsLoading = crimeQ.loading || housingQ.loading || !rows(crimeQ).length || !rows(housingQ).length;
+  // No ZIP and nothing clicked: one slim line. The cards below show Seattle's numbers.
+  if (!zip && !area) {
+    return (
+      <section className="rh-sel slim" aria-label="Your selection" aria-live="polite">
+        <div className="rh-sel-inner"><span className="rh-sel-k">Your selection</span>
+          <span>Showing all of Seattle. Pick a ZIP code to see how it rates.</span></div>
+      </section>
+    );
+  }
   return (
     <section className={`rh-sel${open ? "" : " closed"}`} aria-label="Your selection" aria-live="polite">
       <div className="rh-sel-inner">
@@ -100,6 +98,10 @@ export function SelectionPanel({ givens, show = ["ratings", "rent", "problems"],
           <div className="rh-sel-k">Your selection</div>
           <div className="rh-sel-title">{title}</div>
           <div className="rh-sel-sub">{sub}</div>
+          {zip && !area ? (
+            // A plain Zillow search for the ZIP: nothing is copied or stored from it.
+            <a className="rh-zillow" href={zillowUrl(zip)} target="_blank" rel="noopener noreferrer">See rentals in {zip} on Zillow ↗</a>
+          ) : null}
         </div>
         {!open ? null : area ? (
           <>
@@ -116,45 +118,12 @@ export function SelectionPanel({ givens, show = ["ratings", "rent", "problems"],
             {areaBusy ? <div className="rh-sel-note">Many people work in or visit this area, so crime per resident runs high.</div> : null}
           </>
         ) : (
-          <>
-            {has("ratings") ? (
-              <div className="rh-sel-box rh-sel-ratings">
-                {zip ? (
-                  <>
-                    <Rating label="Violent crime" color={C.violent} step={crimeStep("violent")} title="Crimes per 1,000 residents of the areas around the ZIP, ranked against Seattle's ZIP codes with 500+ rental homes, in five equal groups." />
-                    <Rating label="Property crime" color={C.propertyText} step={crimeStep("property")} title="Crimes per 1,000 residents of the areas around the ZIP, ranked in five equal groups." />
-                    <Rating label="Violations" color={C.violation} step={violStep} title="Violations per 1,000 rental homes, last 3 years, ranked in five equal groups." />
-                  </>
-                ) : <div className="rh-sel-prompt">Ratings appear when you pick a ZIP code: violent crime, property crime and violations, each compared with most of Seattle.</div>}
-                {visitorNote ? <div className="rh-sel-note">Many people work in or visit this area, so crime per resident runs high.</div> : null}
-              </div>
-            ) : null}
-            {has("rent") ? (
-              <div className="rh-sel-box">
-                <div className="rh-sel-k">Typical rent</div>
-                {zip ? (rz
-                  ? <><div><b style={{ color: C.navy, fontSize: 18 }}>{rentText(rz.median_rent, rz.rent_moe)}</b> a month</div>
-                      <div className="rh-sel-sub">Seattle: ${fmt(seattleRent)}{rentIsApprox(rz.median_rent, rz.rent_moe) ? "" : ` · ${Number(rz.median_rent) > seattleRent * 1.03 ? "higher" : Number(rz.median_rent) < seattleRent * 0.97 ? "lower" : "about the same"}`}</div></>
-                  : <div className="rh-sel-sub">No rent data for this ZIP.</div>)
-                  : <div><b style={{ color: C.navy, fontSize: 18 }}>${fmt(seattleRent)}</b> a month</div>}
-              </div>
-            ) : null}
-            {has("problems") ? (
-              <div className="rh-sel-box rh-sel-probs">
-                <div className="rh-sel-k">Top {kWord} types, {when}</div>
-                {loading || !tp ? <div className="rh-sel-sub">…</div>
-                  : !tp.top ? <div className="rh-sel-sub">Too few records to compare ({fmt(tp.total)} {kWord}s, under {MIN_RECORDS}).</div>
-                  : (
-                    <ol>
-                      {tp.top.map((t) => (
-                        <li key={t.problem}><b>{t.problem}</b> {Math.round(100 * t.share)}%
-                          {zip && t.ratio != null && t.ratio >= 1.25 ? <span style={{ color: kind === "complaint" ? C.complaintText : C.violation }}> · {shareWords(t.ratio)}</span> : null}</li>
-                      ))}
-                    </ol>
-                  )}
-              </div>
-            ) : null}
-          </>
+          <div className="rh-sel-box rh-sel-ratings">
+            <Rating loading={ratingsLoading} label="Violent crime" color={C.violent} step={crimeStep("violent")} title="Crimes per 1,000 residents of the areas around the ZIP, ranked against Seattle's ZIP codes with 500+ rental homes, in five equal groups." />
+            <Rating loading={ratingsLoading} label="Property crime" color={C.propertyText} step={crimeStep("property")} title="Crimes per 1,000 residents of the areas around the ZIP, ranked in five equal groups." />
+            <Rating loading={ratingsLoading} label="Violations" color={C.violation} step={violStep} title="Violations per 1,000 rental homes, last 3 years, ranked in five equal groups." />
+            {visitorNote ? <div className="rh-sel-note">Many people work in or visit this area, so crime per resident runs high.</div> : null}
+          </div>
         )}
         <button type="button" className="rh-sel-toggle" onClick={() => setOpen((o) => !o)} aria-expanded={open}>{open ? "Hide" : "Show"}</button>
       </div>

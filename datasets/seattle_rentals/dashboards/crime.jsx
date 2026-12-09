@@ -41,7 +41,7 @@ const gridSpec = (width) => ({
     { mark: { type: "rect", cornerRadius: 3, stroke: "#fff", strokeWidth: 2 },
       encoding: {
         color: { field: "ratio", type: "quantitative", title: "Compared with that crime's average season",
-          scale: { domain: [0.75, 1, 1.25], range: ["#F7EEF4", "#C27BAE", "#5E1F4E"], clamp: true },
+          scale: { domain: [0.75, 1, 1.25], range: [C.crimeLight, C.property, C.violent], clamp: true },
           legend: { orient: "bottom", direction: "horizontal", gradientLength: 220, titleLimit: 400, labelExpr: "datum.value <= 0.8 ? 'Fewer' : datum.value >= 1.2 ? 'More' : datum.value == 1 ? 'Usual' : ''" } },
         tooltip: [{ field: "type", title: "Crime" }, { field: "season", title: "Season" }, { field: "n", title: "Reported", format: "," },
           { field: "usual", title: "Average season", format: ",.0f" }, { field: "vs", title: "Compared" }],
@@ -116,7 +116,7 @@ export default function Dashboard({ givens }) {
   const totalKinds = kindRows.reduce((s, r) => s + r.n, 0);
   const tree = useMemo(() => {
     if (!kindRows.length) return [];
-    const fam = { Violent: C.violent, Property: C.property, Other: "#B8BEC8" };
+    const fam = { Violent: C.violent, Property: C.property, Other: C.other };
     const parents = ["Violent", "Property", "Other"].filter((t) => kindRows.some((r) => r.crime_type === t));
     const labels = [...parents.map((t) => `${t} crime`), ...kindRows.map((r) => r.plain_type)];
     const ids = [...parents, ...kindRows.map((r) => `${r.crime_type}/${r.plain_type}`)];
@@ -133,16 +133,15 @@ export default function Dashboard({ givens }) {
 
   return (
     <PageShell current="crime" filtersBar={filtersBar}
-               panel={<SelectionPanel givens={givens} show={["ratings"]} />}>
+               panel={<SelectionPanel givens={givens} />}>
       <header>
         <h1>Crime in Seattle</h1>
         <p className="rh-lead">See if crime is going up, where it happens, and what kinds are reported.</p>
       </header>
       <HowTo steps={[
-        { text: "Pick a ZIP code or search an address in the bar above.", target: "filters" },
-        { text: "Read the cards: crimes a year, the trend and the most common crime.", target: "cards" },
-        { text: "Read the season grid to see if crime is going up.", target: "trend" },
-        { text: "Use the area map. Click an area to see its numbers in the panel above.", target: "areamap" },
+        { text: "Pick a ZIP code or address.", target: "filters" },
+        { text: "Check the cards and seasons.", target: "cards" },
+        { text: "Click an area on the map.", target: "areamap" },
       ]} />
       <FriendlyError errors={[trend.error, cards.error, areas.error, kinds.error]} />
 
@@ -163,7 +162,7 @@ export default function Dashboard({ givens }) {
       <section className="rh-card" id="trend">
         <h3>Is crime going up?</h3>
         <p className="rh-answer">
-          {v && p ? <>{zip ? `Around ${zip}: ` : ""}<b style={{ color: C.violent }}>Violent crime:</b> {v}. <b style={{ color: C.propertyText }}>Property crime:</b> {p}.</> : "Loading…"}
+          {v && p ? <>Darker boxes are seasons with more of that crime than usual{zip ? ` around ${zip}` : ""}.</> : "Loading…"}
         </p>
         <SizedChart rows={grid} make={gridSpec} height={330} />
         <p className="rh-note">Each box shows the crimes reported in one season (3 months). Darker means more than that crime's average season. Hover for details.</p>
@@ -176,12 +175,12 @@ export default function Dashboard({ givens }) {
         </div>
         <p className="rh-answer">
           {ranked.length && avg ? (zip && zipAvg != null
-            ? <>The {plural(picked.length, "area")} around {zip} average {vsAverage(zipAvg, avg)}.</>
-            : <><b>{ranked[0].name}</b> has the most: {vsAverage(ranked[0].value, avg)}.</>)
+            ? <>The amber outline marks the {plural(picked.length, "area")} around {zip}. Click one for its numbers.</>
+            : <>Darker areas have more {kind} crime. Click one for its numbers.</>)
             : "Loading…"}
         </p>
         <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 560px) minmax(260px, 1fr)", gap: 24, alignItems: "start" }}>
-          <AreaMap rows={mapRows} light={kind === "violent" ? "#F7EEF4" : "#FAF1F7"} dark={kind === "violent" ? C.violent : "#A9579A"}
+          <AreaMap rows={mapRows} light={C.crimeLight} dark={kind === "violent" ? C.violent : C.propertyText}
                    picked={picked} height={640} opacity={0.65} pick={pick} focus={focus} onPick={setPick} ariaLabel={`Map of Seattle's police areas shaded by ${kind} crime per year`}
                    hover={(r) => <><b>{r.name}</b><br />
                      <span style={{ color: C.violent, fontWeight: 600 }}>{fmt(r.violent)} violent</span> and{" "}
@@ -189,7 +188,7 @@ export default function Dashboard({ givens }) {
                      {capital(vsAverage(r.value, avg))} for {kind} crime.</>} />
           <div>
             <div className="rh-flabel">{capital(kind)} crimes a year</div>
-            <Legend light={kind === "violent" ? "#F7EEF4" : "#FAF1F7"} dark={kind === "violent" ? C.violent : "#A9579A"} left="0" right={ranked.length ? rounded(ranked[0].value) : ""} />
+            <Legend light={C.crimeLight} dark={kind === "violent" ? C.violent : C.propertyText} left="0" right={ranked.length ? rounded(ranked[0].value) : ""} />
             {zip ? <div style={{ marginTop: 12, fontSize: 13 }}><span className="rh-key"><span className="rh-swatch" style={{ border: `2px solid ${C.picked}` }} />Areas around {zip}</span></div> : null}
             <div className="rh-flabel" style={{ marginTop: 20 }}>Most {kind} crime</div>
             <RankedList label={`Areas with the most ${kind} crime`} pick={pick} setPick={setPick} setFocus={setFocus}
@@ -207,7 +206,7 @@ export default function Dashboard({ givens }) {
         <div style={{ display: "flex", gap: 18, flexWrap: "wrap", marginBottom: 8 }}>
           <span className="rh-key"><span className="rh-swatch" style={{ background: C.violent }} />Violent crime</span>
           <span className="rh-key"><span className="rh-swatch" style={{ background: C.property }} />Property crime</span>
-          <span className="rh-key"><span className="rh-swatch" style={{ background: "#B8BEC8" }} />Other crime</span>
+          <span className="rh-key"><span className="rh-swatch" style={{ background: C.other }} />Other crime</span>
         </div>
         <PlotlyBox data={tree} layout={{}} height={440} ariaLabel="Treemap of reported crimes by type" />
         <p className="rh-note">Each box shows one type of crime, sized by crimes a year. Hover for the share of all crimes.</p>
