@@ -490,3 +490,106 @@ violations map.
 **Checked** in DuckDB: every card and answer above (open 311/164; 30%/44%; Theft from cars 8,529 a year,
 12.1%; Downtown / International District 308; violent crime 5,086 vs. 5,163; 61%/57%; 202,691 homes). No
 console errors, no banned words, no beat codes, and no sentence over 15 words outside "About this data".
+
+## 26. "Seattle Rent Check": one filter bar, a building size filter, the same card shape everywhere
+
+- **Name and frame.** The site is now "Seattle Rent Check"; the main heading asks "Where should I rent in
+  Seattle?". Tabs are centered in the navy header. The "All of Seattle" label is gone from every page.
+- **Filter bar.** A tinted bar titled "Filter this page" with 42 px controls on one row, plus a "Clear
+  filters" button on every page. Clear resets ZIP, search, size and years, and the maps zoom back to all of
+  Seattle (the map re-centers whenever its view key changes).
+- **Building size filter**: Houses (1 home), Small buildings (2–19), Large buildings (20+), from each
+  building's total homes. It applies wherever rentals or housing problems are counted, including the
+  Seattle comparison numbers. The main map's squares now count only records at rentals, so they follow it
+  too. The "most violations" ZIPs on the main map became 98122 and 98102.
+- **Cards**: every card has a label for what it counts, the big number and one plain line.
+- **Maps** use CARTO Voyager tiles with lighter shading (crime 35%) so streets show through.
+- **Charts**: every chart shows exact numbers on hover (malloyyo puts Vega tooltips in a slow native
+  `title`; `TipBox` in `shared/charts.jsx` shows them at once). The season grid prints counts in its cells
+  and has a legend. Its column labels are one line ("Winter '24") because two-line labels overlapped the
+  cells. The treemap has a color legend and numbers. The Rentals "kinds" chart compares each size group's
+  % of buildings with its % of homes (houses 61% of buildings, 8% of homes; large 7% and 72%).
+- **Words**: "median" is no longer on any page outside About ("Rent paid by renters"). The crime types
+  "Other offenses" and "Family offenses, nonviolent" are renamed "All other crimes" and "Family crimes,
+  nonviolent".
+
+## 27. Rent: Census ACS median gross rent by ZIP (not HUD Small Area Fair Market Rents)
+
+Two sources were compared:
+
+| | ACS 5-year, table B25064 by ZCTA | HUD Small Area Fair Market Rents |
+|---|---|---|
+| What it is | What renters actually pay, including utilities (half pay more) | A payment standard for vouchers, set near the 40th percentile of recent movers' rent |
+| By bedrooms | No (all units) | Yes |
+| Download | census.gov table-based summary file, no key | huduser.gov blocks scripts (bot check, HTTP 202) |
+
+ACS is used: it describes real rents for all renters, and it can be downloaded reproducibly without a key.
+The Census API now needs a key, so the build reads the 2020–2024 summary file (`acsdt5y2024-b25064.dat`).
+The 2021–2025 file isn't published yet. HUD's site wasn't bypassed.
+
+- Seattle city: **$2,030 ± $22** a month. ZIP values range from $1,457 to $2,638 (98164, tiny).
+- Rent is per ZIP code (ZCTA), never per building. The building page says so in its rent line.
+- Where rent shows: a main page card (ZIP vs Seattle), the ZIP summary sentence, a "Rent" layer on the main
+  map (ZIP codes in navy, all of Seattle even with a ZIP picked), the Rentals map's rent layer, and the
+  building page.
+- Rankings ("Highest typical rent") only use ZIP codes with 500+ rental homes. 98164 has 10 rental homes
+  and a ±$397 margin, so it would otherwise top the list. Hover shows every ZIP's margin of error.
+- Rent colors go in straight steps from the lowest to the highest rent. With the old 0-based ramp every
+  ZIP looked almost the same dark blue.
+
+## 28. Ratings for a ZIP code: five groups, three separate ratings, crime per 1,000 residents
+
+When a ZIP is picked, the main page shows three ratings side by side: violent crime, property crime and
+housing violations. Each is "Much lower / Lower / About average / Higher / Much higher than most of
+Seattle". They are never combined into one score. The wording is neutral, never "safe" or "dangerous".
+
+- **Groups**: the 23 ZIP codes with 500+ rental homes are ranked and split into five equal groups
+  (fifths). The other 7 (98134, 98146, 98155, 98164, 98168, 98177, 98178) show "Not enough data". Most of
+  them lie mostly outside Seattle.
+- **Comparison line**: each card compares with the middle ZIP code, not the citywide rate. The citywide
+  violation rate (3.0) sits below the middle ZIP (3.1), so "Lower … Seattle: 3.0" read as a contradiction.
+- **Violations**: violations at rentals in the last 3 years per 1,000 rental homes, with the building size
+  filter (a ZIP needs 500 homes of that size).
+- **Population**: Census 2020 counts from TIGER/Line 2020 blocks for Washington (`POP20`, no API key).
+  Each block goes to the police area that contains its inside point. The 55 areas hold 753,574 people,
+  2% above Seattle's official 737,015, because a few areas reach past the city line.
+- **Crime, two ways** (`zip_crime.parquet` keeps both). Each uses the police areas holding the ZIP's
+  rentals, the same areas as the ZIP filter:
+  - (a) crimes a year in the average area around the ZIP;
+  - (b) crimes a year per 1,000 residents of those areas.
+
+  They disagree often. Violent crime: 14 of 23 ZIPs change group, 2 by two steps. Property crime: 18 of 23
+  change, 8 by two or more steps.
+
+  | ZIP | Violent (a) | Violent (b) | Property (a) | Property (b) |
+  |---|---|---|---|---|
+  | 98101 Downtown | Higher | Much higher | Lower | Much higher |
+  | 98104 Pioneer Sq / ID | Much higher | Much higher | About average | Much higher |
+  | 98121 Belltown | Higher | Much higher | Higher | Much higher |
+  | 98144 | Much higher | Much higher | About average | Much higher |
+  | 98109 SLU / Queen Anne | Higher | About average | Much higher | Higher |
+  | 98105 U District | About average | Much lower | Much higher | Lower |
+  | 98108 | About average | Higher | Much lower | Higher |
+
+  Downtown's police areas are small, so per area (a) its property crime looks "Lower" or "About average",
+  which is misleading. Per resident (b) downtown is "Much higher" on both, but its rate is inflated by
+  workers and visitors, who aren't residents. (b) is used for now because it is the usual crime rate and
+  doesn't depend on how the police drew area lines. About explains the downtown effect. Switching is one
+  line (`CRIME_RATING` in `overview.jsx`). **Waiting for the final choice.**
+- With a ZIP picked, the map sentence and the "Violent crimes a year nearby" card no longer say "about the
+  Seattle average" (method a), so they can't contradict the rating.
+
+## 29. Most common problems by ZIP: a list and a hover, not a map color
+
+- **Housing page**: the ZIP map has a Violations/Complaints switch. Hovering a ZIP lists its top 3 problem
+  types with counts for that kind and period.
+- **Main page**: with a ZIP picked, a "Most common problems here" card sits next to the ratings. It
+  follows the map's Violations/Complaints switch and the years filter. Each type's share is compared with
+  Seattle's share ("2× the Seattle share", "about the Seattle share", "half the Seattle share").
+- **Not a map color**: most ZIPs share the same top type, so coloring by it would mislead. Last 3 years,
+  ZIPs with 10+ records: eviction notices top complaints in all 25; mold tops violations in 13 of 18.
+- **Minimum 10 records** of that kind in the period; otherwise "Too few records to compare."
+  "Other / not described" is left out of the top 3 but counts in the shares' totals.
+- Types are keyword guesses (#7), so the card notes once that they are approximate.
+- **Checked** in DuckDB: 98103, last 3 years: violations mold 13, heat 10, eviction notices 7; complaints
+  eviction notices 289, mold 71, then a three-way tie at 27. 98164 shows "Too few records".

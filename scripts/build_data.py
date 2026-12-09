@@ -5,8 +5,10 @@ Writes to data/:
   housing_records.parquet  one row per housing complaint or violation (no free-text description)
   rental_records.parquet   rental <-> record matches (same address, or same parcel point)
   crime.parquet            offenses by beat x month x category x subcategory, 36 complete months
-  beats.parquet            SPD beats: precinct, area, center, simplified GeoJSON shape
+  beats.parquet            SPD beats: precinct, area, center, simplified GeoJSON shape, 2020 population
   zip_beats.parquet        ZIP x beat, with rentals and units (for the ZIP filter)
+  rents.parquet            median gross rent by ZIP (Census ACS 5-year)
+  zip_crime.parquet        per ZIP: crime around it per area and per 1,000 residents (ratings)
   build_info.parquet       build date and data date ranges
 
 Privacy: no landlord/contact names, no property names (they often hold a person's name),
@@ -271,7 +273,7 @@ PLAIN = {
     "Destruction/Damage/Vandalism of Property": "Vandalism", "Motor Vehicle Theft": "Car theft",
     "All Other Larceny": "Other theft", "Simple Assault": "Simple assault",
     "Theft of Motor Vehicle Parts or Accessories": "Theft of car parts", "Shoplifting": "Shoplifting",
-    "Aggravated Assault": "Aggravated assault", "All Other Offenses": "Other offenses",
+    "Aggravated Assault": "Aggravated assault", "All Other Offenses": "All other crimes", "Family Offenses, Nonviolent": "Family crimes, nonviolent",
     "Intimidation": "Threats", "Theft From Building": "Theft from buildings", "Robbery": "Robbery",
     "Trespass of Real": "Trespassing", "Violation of No Contact Orders": "No-contact order violations",
     "Drug/Narcotic Violations": "Drug crimes", "Driving Under the Influence": "Drunk driving",
@@ -287,7 +289,7 @@ def plain_type(d: str | None) -> str:
         return PLAIN[d]
     if any(k in d for k in FRAUD):
         return "Fraud"
-    return d[:1].upper() + d[1:].lower() if d else "Other offenses"
+    return d[:1].upper() + d[1:].lower() if d else "All other crimes"
 types = con.sql(f"""
 SELECT CASE WHEN beat IS NULL OR beat IN ('', '-') THEN 'Unknown' ELSE beat END AS beat,
        CASE offense_category WHEN 'VIOLENT CRIME' THEN 'Violent' WHEN 'PROPERTY CRIME' THEN 'Property' ELSE 'Other' END AS crime_type,
@@ -307,6 +309,48 @@ SELECT zip, beat, count(*)::INT rentals, sum(units)::INT units
 FROM rentals WHERE zip IS NOT NULL AND beat IS NOT NULL
 GROUP BY ALL ORDER BY ALL""")
 
+# Rent: Census ACS 2020-2024 5-year median gross rent (B25064) by ZCTA, plus Seattle city.
+ACS_FILE = RAW / "acsdt5y2024-b25064.dat"
+RENT_YEARS = "2020–2024"
+con.sql(f"""CREATE TABLE acs AS SELECT GEO_ID, TRY_CAST(B25064_E001 AS INT) rent, TRY_CAST(B25064_M001 AS INT) moe
+             FROM read_csv('{ACS_FILE}', delim='|', header=true, all_varchar=true)""")
+con.sql("""CREATE TABLE rents AS
+SELECT right(GEO_ID, 5) AS zip, rent AS median_rent, moe AS rent_moe
+FROM acs WHERE GEO_ID LIKE '860Z200US%' AND right(GEO_ID, 5) IN (SELECT zip FROM zips) AND rent > 0
+ORDER BY zip""")
+seattle_rent, seattle_moe = con.sql("SELECT rent, moe FROM acs WHERE GEO_ID = '1600000US5363000'").fetchall()[0]
+
+# Population: Census 2020 count (TIGER/Line 2020 blocks, POP20). Each King County block goes to the
+# beat that contains its inside point; blocks outside every beat (outside Seattle) are dropped.
+POP_ZIP = RAW / "tl_2020_53_tabblock20.zip"
+con.sql(f"""CREATE TABLE blocks AS
+SELECT POP20::INT AS pop, ST_Point(INTPTLON20::DOUBLE, INTPTLAT20::DOUBLE) AS pt
+FROM ST_Read('/vsizip/{POP_ZIP.as_posix()}/tl_2020_53_tabblock20.shp') WHERE COUNTYFP20 = '033' AND POP20 > 0""")
+con.sql("""CREATE TABLE beat_pop AS
+SELECT b.beat, sum(k.pop)::INT AS population FROM beats_raw b JOIN blocks k ON ST_Contains(b.geom, k.pt) GROUP BY 1""")
+con.sql("""CREATE OR REPLACE TABLE beats AS
+SELECT b.*, coalesce(p.population, 0)::INT AS population_2020 FROM beats b LEFT JOIN beat_pop p USING (beat) ORDER BY beat""")
+
+# Per ZIP, for the ZIP ratings: crime in the beats that hold the ZIP's rentals (the same beats as the
+# ZIP filter), two ways: (a) crimes a year in the average one of those beats, (b) crimes a year per
+# 1,000 residents of those beats. The page ranks ZIPs with 500+ rental homes into fifths.
+con.sql("""
+CREATE TABLE zip_crime AS
+WITH bc AS (
+  SELECT beat, sum(offenses) FILTER (WHERE crime_type = 'Violent') * 12.0 / count(DISTINCT offense_month) AS v,
+               sum(offenses) FILTER (WHERE crime_type = 'Property') * 12.0 / count(DISTINCT offense_month) AS p
+  FROM crime GROUP BY 1),
+zb AS (SELECT zip, beat FROM zip_beats),
+homes AS (SELECT zip, sum(units)::INT AS rental_homes FROM zip_beats GROUP BY 1)
+SELECT zb.zip, any_value(homes.rental_homes) AS rental_homes, count(*)::INT AS areas,
+       sum(bp.population)::INT AS population,
+       round(avg(bc.v), 1) AS violent_per_area, round(avg(bc.p), 1) AS property_per_area,
+       round(1000 * sum(bc.v) / sum(bp.population), 2) AS violent_per_1000,
+       round(1000 * sum(bc.p) / sum(bp.population), 2) AS property_per_1000
+FROM zb JOIN bc USING (beat) JOIN beat_pop bp USING (beat) JOIN homes USING (zip)
+GROUP BY zb.zip ORDER BY zb.zip""")
+seattle_pop = con.sql("SELECT sum(population) FROM beat_pop").fetchall()[0][0]
+
 con.sql(f"""
 CREATE TABLE build_info AS
 SELECT DATE '{TODAY}' AS built_on,
@@ -314,14 +358,16 @@ SELECT DATE '{TODAY}' AS built_on,
        (SELECT max(offense_month) FROM crime) AS crime_last_month,
        (SELECT count(DISTINCT offense_month) FROM crime)::INT AS crime_months,
        (SELECT max(opened_date) FROM housing_records) AS housing_newest_record,
-       (SELECT max(registered_date) FROM rentals) AS rentals_newest_registration""")
+       (SELECT max(registered_date) FROM rentals) AS rentals_newest_registration,
+       {seattle_rent}::INT AS seattle_median_rent, {seattle_moe}::INT AS seattle_rent_moe,
+       '{RENT_YEARS}' AS rent_years, {seattle_pop}::INT AS seattle_population_2020""")
 
 # --------------------------------------------------------------------------- write + checks
 TABLES = {"rentals": "rentals", "housing_records": "housing_records", "rental_records": "rental_records_out",
           "crime": "crime", "crime_types": "crime_types", "beats": "beats", "zips": "zips",
-          "zip_beats": "zip_beats", "build_info": "build_info"}
+          "zip_beats": "zip_beats", "rents": "rents", "zip_crime": "zip_crime", "build_info": "build_info"}
 MIN_ROWS = {"rentals": 20_000, "housing_records": 30_000, "rental_records": 20_000,
-            "crime": 10_000, "crime_types": 500, "beats": 50, "zips": 25, "zip_beats": 100, "build_info": 1}
+            "crime": 10_000, "crime_types": 500, "beats": 50, "zips": 25, "zip_beats": 100, "rents": 25, "zip_crime": 25, "build_info": 1}
 
 print(f"{'file':28s} {'rows':>9s} {'size':>9s}")
 total = 0

@@ -19,7 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DATASET = ROOT / "datasets" / "seattle_rentals"
 STORAGE = DATASET / "storage.malloy"
-TITLE = "Should I Rent Here? Seattle"
+TITLE = "Seattle Rent Check"
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--data-url", required=True, help="base URL of the data/ folder, no trailing slash")

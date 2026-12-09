@@ -5,7 +5,7 @@
 import "../rent_here.malloy"
 import "../givens.malloy"
 
-source: sel_rentals is rentals extend { where: zip ~ $ZIP }
+source: sel_rentals is rentals extend { where: zip ~ $ZIP, building_size ~ $SIZE }
 
 // ── Are housing problems getting better or worse? ───────────────────────────────────────────
 #" Housing problems at Seattle's rental buildings: how they changed over time, what they're about, and which ZIP codes have the most.
@@ -36,7 +36,7 @@ query: problem_types_all is sel_rentals -> {
 
 // ── Which ZIP codes have the most violations? (all ZIPs; the page highlights the picked one) ──
 query: zips_ranked is rentals -> {
-  where: zip is not null
+  where: zip is not null, building_size ~ $SIZE
   group_by: zip
   aggregate: unit_count, violation_count, violation_count_3y, complaint_count, complaint_count_3y
 }
@@ -56,4 +56,17 @@ query: open_now is sel_rentals -> {
 // ── ZIP code shapes for the map ─────────────────────────────────────────────────────────────
 query: zip_shapes is zips -> {
   group_by: zip, shape_geojson
+}
+
+// ── Most common problem types per ZIP (map hover, "Most common problems here") ─────────────────
+// Every ZIP (not the ZIP filter), with the building size filter. Types are keyword guesses.
+query: zip_problems_3y is rentals -> {
+  where: zip is not null, building_size ~ $SIZE, matched.record.record_id is not null and matched.record.is_last_3_years
+  group_by: zip, problem is matched.record.problem_type
+  aggregate: violation_count, complaint_count
+}
+query: zip_problems_all is rentals -> {
+  where: zip is not null, building_size ~ $SIZE, matched.record.record_id is not null
+  group_by: zip, problem is matched.record.problem_type
+  aggregate: violation_count, complaint_count
 }

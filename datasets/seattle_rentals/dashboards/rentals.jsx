@@ -1,49 +1,53 @@
 import React, { useMemo } from "react";
 import { useUrlState } from "@malloyyo/dashboard";
-import { C, PageShell, ZipFilter, BuildingSearch, Switch, FriendlyError, Tile, fmt, rounded, selectedZip } from "./shared/ui.jsx";
+import { C, PageShell, FilterBar, Switch, FriendlyError, Tile, fmt, rounded, selectedZip } from "./shared/ui.jsx";
 import { useRows, Chart, chartConfig } from "./shared/charts.jsx";
 import { AreaMap, Legend } from "./shared/map.jsx";
+
+// Rent layer colors, the same as the main map: light blue to navy in straight steps.
+const RENT_SCALE = [[0, "#DCE6F4"], [0.5, "#6F8DB8"], [1, C.navy]];
 
 // Explore: Rentals (queries in rentals.malloy). Wording rules: DECISIONS.md #21. Counts with no crime
 // or housing meaning are slate gray (#17); violations stay green.
 
-const SIZES = ["1 home", "2–4 homes", "5–19 homes", "20–49 homes", "50+ homes"];
+// The three building size groups, as in the size filter.
+const GROUPS = ["Houses (1 home)", "Small buildings (2–19 homes)", "Large buildings (20+ homes)"];
+const groupOf = (size) => (size === "1 home" ? GROUPS[0] : size === "2–4 homes" || size === "5–19 homes" ? GROUPS[1] : GROUPS[2]);
 const pctOf = (part, whole) => (whole ? Math.round((100 * part) / whole) : 0);
 const ordinal = (n) => { const s = ["th", "st", "nd", "rd"], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
 
-// Two 100% bars: the share of buildings and the share of homes, split by building size.
+// Side-by-side bars: % of rental buildings and % of rental homes in each size group, labeled.
 const shareSpec = {
-  width: "container", height: 150,
+  width: "container", height: 260,
   autosize: { type: "fit", contains: "padding", resize: true },
   config: chartConfig,
   encoding: {
-    y: { field: "what", type: "nominal", title: null, sort: ["Buildings", "Homes"], axis: { labelFontSize: 14, labelFontWeight: 600, labelColor: C.text, ticks: false, domain: false } },
-    x: { field: "share", type: "quantitative", stack: "normalize", title: null, axis: { format: ".0%", tickCount: 5, grid: false } },
-    color: { field: "size", type: "nominal", scale: { domain: SIZES, range: C.sizes }, sort: SIZES, legend: { orient: "top", title: "Building size", direction: "horizontal" } },
-    order: { field: "order" },
+    y: { field: "group", type: "nominal", sort: GROUPS, title: null, axis: { labelFontSize: 13.5, labelColor: C.text, labelLimit: 240, ticks: false, domain: false } },
+    yOffset: { field: "what", sort: ["Buildings", "Homes"] },
+    x: { field: "share", type: "quantitative", title: null, scale: { domain: [0, 1] }, axis: { format: ".0%", tickCount: 5 } },
+    color: { field: "what", type: "nominal", scale: { domain: ["Buildings", "Homes"], range: ["#AEB8C7", C.rentalDark] },
+      legend: { orient: "top", title: null, labelExpr: "datum.value === 'Buildings' ? 'Share of rental buildings' : 'Share of rental homes'" } },
   },
   layer: [
-    { mark: { type: "bar", height: { band: 0.7 } },
-      encoding: { tooltip: [{ field: "what", title: " " }, { field: "size", title: "Building size" }, { field: "share", title: "Share", format: ".0%" }, { field: "count", title: "Count", format: "," }] } },
-    { mark: { type: "text", fontSize: 12.5, fontWeight: 600 },
-      encoding: { x: { field: "share", type: "quantitative", stack: "normalize", bandPosition: 0.5 }, text: { field: "label" },
-        color: { condition: { test: "datum.order >= 3", value: "#fff" }, value: C.text } } },
+    { mark: { type: "bar", cornerRadiusEnd: 3, height: { band: 0.9 } },
+      encoding: { tooltip: [{ field: "group", title: "Size" }, { field: "label", title: " " }, { field: "count", title: "Count", format: "," }] } },
+    { mark: { type: "text", align: "left", dx: 5, fontSize: 13, fontWeight: 700, color: C.text }, encoding: { text: { field: "pct" } } },
   ],
 };
 
-// Lollipop: buildings with a violation, out of 100, by building size.
+// Lollipop: buildings with a violation, out of 100, by size group.
 const lollipopSpec = {
-  width: "container", height: 220,
+  width: "container", height: 170,
   autosize: { type: "fit", contains: "padding", resize: true },
   config: chartConfig,
   encoding: {
-    y: { field: "size", type: "nominal", sort: SIZES, title: null, axis: { labelFontSize: 13, labelColor: C.text, ticks: false, domain: false } },
+    y: { field: "group", type: "nominal", sort: GROUPS, title: null, axis: { labelFontSize: 13, labelColor: C.text, labelLimit: 240, ticks: false, domain: false } },
     x: { field: "rate", type: "quantitative", title: "Buildings with a violation, out of 100", axis: { tickCount: 5, grid: true } },
   },
   layer: [
     { mark: { type: "rule", color: C.violation, strokeWidth: 2.5, opacity: 0.55 }, encoding: { x: { datum: 0 }, x2: { field: "rate" } } },
     { mark: { type: "point", filled: true, size: 260, color: C.violation, opacity: 1 },
-      encoding: { tooltip: [{ field: "size", title: "Building size" }, { field: "rate", title: "In 100", format: ".1f" }, { field: "buildings", title: "Buildings", format: "," }] } },
+      encoding: { tooltip: [{ field: "group", title: "Size" }, { field: "rate", title: "In 100", format: ".1f" }, { field: "buildings", title: "Buildings", format: "," }, { field: "with_v", title: "With a violation", format: "," }] } },
     { mark: { type: "text", align: "left", dx: 14, fontSize: 13, fontWeight: 600, color: C.violation }, encoding: { text: { field: "label" } } },
   ],
 };
@@ -55,6 +59,9 @@ export default function Dashboard({ givens }) {
   const sizes = useRows("rentals_by_size", givens);
   const byZip = useRows("rentals_by_zip");
   const shapes = useRows("zip_shapes");
+  const rentsQ = useRows("zip_rents");
+  const rentInfo = useRows("rent_dates").rows[0];
+  const [layer, setLayer] = useUrlState("maplayer", "homes");
   const where = zip ? `in ${zip}` : "in Seattle";
 
   // Building sizes.
@@ -62,92 +69,111 @@ export default function Dashboard({ givens }) {
     with_v: Number(recent ? r.with_violation_3y : r.with_violation_all) }));
   const totalB = rows.reduce((s, r) => s + r.buildings, 0), totalH = rows.reduce((s, r) => s + r.homes, 0);
   const one = rows.find((r) => r.size === "1 home"), big = rows.find((r) => r.size === "50+ homes");
-  const shareRows = rows.flatMap((r) => [
-    { what: "Buildings", size: r.size, order: r.order, share: totalB ? r.buildings / totalB : 0, count: r.buildings },
-    { what: "Homes", size: r.size, order: r.order, share: totalH ? r.homes / totalH : 0, count: r.homes },
-  ]).map((r) => ({ ...r, label: r.share >= 0.06 ? `${Math.round(r.share * 100)}%` : "" }));
+  const groups = GROUPS.map((g) => {
+    const rs = rows.filter((r) => groupOf(r.size) === g);
+    return { group: g, buildings: rs.reduce((a, r) => a + r.buildings, 0), homes: rs.reduce((a, r) => a + r.homes, 0), with_v: rs.reduce((a, r) => a + r.with_v, 0) };
+  });
+  const shareRows = groups.flatMap((g) => [
+    { group: g.group, what: "Buildings", share: totalB ? g.buildings / totalB : 0, count: g.buildings, label: "Share of rental buildings" },
+    { group: g.group, what: "Homes", share: totalH ? g.homes / totalH : 0, count: g.homes, label: "Share of rental homes" },
+  ]).map((r) => ({ ...r, pct: `${Math.round(r.share * 100)}%` }));
+  const topB = [...groups].sort((a, b) => b.buildings - a.buildings)[0], topH = [...groups].sort((a, b) => b.homes - a.homes)[0];
+  const short = (g) => (g ? g.group.split(" (")[0].toLowerCase() : "");
 
   // Where: rental homes per ZIP.
   const zr = byZip.rows.map((r) => ({ zip: r.zip, homes: Number(r.unit_count), buildings: Number(r.building_count) })).sort((a, b) => b.homes - a.homes);
   const allHomes = zr.reduce((s, r) => s + r.homes, 0);
   const stats = new Map(zr.map((r) => [r.zip, r]));
+  const rents = new Map(rentsQ.rows.map((r) => [r.zip, r]));
   const mapRows = useMemo(() => shapes.rows.map((s) => {
-    const z = stats.get(s.zip);
-    return { id: s.zip, shape: s.shape_geojson, value: z ? z.homes : null, homes: z ? z.homes : 0, buildings: z ? z.buildings : 0 };
-  }), [shapes.rows, byZip.rows]);
+    const z = stats.get(s.zip), rt = rents.get(s.zip);
+    const rent = rt ? Number(rt.median_rent) : null;
+    return { id: s.zip, shape: s.shape_geojson, value: layer === "rent" ? rent : z ? z.homes : null,
+      homes: z ? z.homes : 0, buildings: z ? z.buildings : 0, rent, moe: rt ? Number(rt.rent_moe) : null };
+  }), [shapes.rows, byZip.rows, rentsQ.rows, layer]);
+  // Rent ranking: only ZIP codes with 500+ rental homes (tiny ZIPs have wide margins of error), as on the
+  // violations map. The map itself still shades every ZIP, and hover shows each margin of error.
+  // Rent colors: straight steps from the lowest to the highest rent on the map (as on the main page).
+  const allRents = mapRows.filter((r) => r.rent != null).map((r) => r.rent);
+  const rentLo = allRents.length ? Math.min(...allRents) : 0, rentHi = allRents.length ? Math.max(...allRents) : 1;
+  const byRent = mapRows.filter((r) => r.rent != null && r.homes >= 500).sort((a, b) => b.rent - a.rent);
   const rank = zip ? zr.findIndex((r) => r.zip === zip) + 1 : 0;
   const mine = zip ? stats.get(zip) : null;
 
-  // Violations by size.
-  const lolli = rows.map((r) => {
-    const rate = r.buildings ? (100 * r.with_v) / r.buildings : 0;
-    return { size: r.size, rate, buildings: r.buildings, label: rate < 1 ? "under 1 in 100" : `${fmt(rate)} in 100` };
+  // Violations by size group.
+  const lolli = groups.map((g) => {
+    const rate = g.buildings ? (100 * g.with_v) / g.buildings : 0;
+    return { group: g.group, rate, buildings: g.buildings, with_v: g.with_v, label: rate < 1 ? "under 1 in 100" : `${fmt(rate)} in 100` };
   });
   const smallR = lolli[0], bigR = lolli[lolli.length - 1];
 
-  const filtersBar = (
-    <>
-      <ZipFilter />
-      <BuildingSearch givens={givens} />
-      <div>
-        <div className="rh-flabel">Years</div>
-        <Switch label="Years" value={years} onChange={setYears} options={[["3", "Last 3 years"], ["all", "Since 2003"]]} />
-      </div>
-    </>
-  );
+  const filtersBar = <FilterBar givens={givens} size years />;
 
   return (
     <PageShell current="rentals" filtersBar={filtersBar}>
       <header>
-        <div className="rh-kicker">Rentals · {zip ? `ZIP ${zip}` : "All of Seattle"}</div>
         <h1>Rental buildings</h1>
         <p className="rh-lead">See what kinds of rentals there are, where they are, and how many had problems.</p>
       </header>
       <FriendlyError errors={[sizes.error, byZip.error, shapes.error]} />
 
       <div className="rh-tiles">
-        <Tile q="Rental homes" value={totalH ? fmt(totalH) : "…"} label={zip ? `In ${zip}` : "In Seattle"}
-              compare={zip && allHomes ? `${pctOf(totalH, allHomes)}% of Seattle's rental homes` : `In ${fmt(totalB)} buildings`} />
-        <Tile q="Single-home rentals" value={one ? `${pctOf(one.buildings, totalB)}%` : "…"} label="of rental buildings have 1 home"
-              compare="Mostly houses, ADUs and condos" />
-        <Tile q="Homes in big buildings" value={big ? `${pctOf(big.homes, totalH)}%` : "…"} label="of rental homes are in buildings with 50+"
-              compare={big ? `${fmt(big.buildings)} buildings that size` : null} />
-        <Tile q={zip ? "Rank by rental homes" : "ZIP with the most rental homes"}
+        <Tile q="Rental homes" value={totalH ? fmt(totalH) : "…"}
+              line={zip && allHomes ? `In ${fmt(totalB)} buildings, ${pctOf(totalH, allHomes)}% of Seattle's rental homes.` : `In ${fmt(totalB)} rental buildings.`} />
+        <Tile q="Rental buildings that are houses" value={groups[0].buildings ? `${pctOf(groups[0].buildings, totalB)}%` : "…"}
+              line="Houses have 1 rental home: a house, an ADU or one condo." />
+        <Tile q="Rental homes in buildings with 50+" value={big ? `${pctOf(big.homes, totalH)}%` : "…"}
+              line={big ? `${fmt(big.buildings)} buildings have 50 or more homes.` : ""} />
+        <Tile q={zip ? `Rank of ${zip} by rental homes` : "ZIP with the most rental homes"}
               value={zip ? (rank ? ordinal(rank) : "–") : zr[0] ? zr[0].zip : "…"}
-              label={zip ? `of ${zr.length} ZIP codes` : zr[0] ? `${rounded(zr[0].homes)} rental homes` : ""}
-              compare={zip ? `Most: ${zr[0] ? zr[0].zip : ""}` : "South Lake Union and Lower Queen Anne"} />
+              line={zip ? `Of ${zr.length} ZIP codes. Most: ${zr[0] ? zr[0].zip : ""}.` : zr[0] ? `About ${rounded(zr[0].homes)} rental homes.` : ""} />
       </div>
 
       <section className="rh-card">
         <h3>What kinds of rental buildings are there?</h3>
         <p className="rh-answer">
-          {one && big ? <>Most buildings have 1 home, but most homes are in buildings with 50+.</> : "Loading…"}
+          {topB && topH ? <>Most rental buildings are <b>{short(topB)}</b>, but most renters live in <b>{short(topH)}</b>.</> : "Loading…"}
         </p>
         <Chart rows={shareRows} spec={shareSpec} />
-        <p className="rh-note">Share of rental buildings and of rental homes {where}, by building size.</p>
+        <p className="rh-note">Each pair of bars shows one size group: its share of rental buildings and its share of rental homes {where}.</p>
       </section>
 
       <section className="rh-card">
-        <h3>Where are the rentals?</h3>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}>
+          <h3>Where are the rentals?</h3>
+          <Switch label="Map shows" value={layer} onChange={setLayer} options={[["homes", "Rental homes"], ["rent", "Typical rent"]]} />
+        </div>
         <p className="rh-answer">
-          {zr.length ? (zip && mine
-            ? <>{zip} has {rounded(mine.homes)} rental homes, {pctOf(mine.homes, allHomes)}% of Seattle's.</>
-            : <>Rentals are most packed in and around downtown. <b>{zr[0].zip}</b> has the most.</>)
+          {layer === "rent"
+            ? (byRent.length ? (zip && rents.get(zip)
+                ? <>Typical rent in {zip} is <b>${fmt(rents.get(zip).median_rent)}</b> a month. Seattle: ${fmt(rentInfo && rentInfo.seattle_median_rent)}.</>
+                : <>Rent is highest in <b>{byRent[0].id}</b>: about ${fmt(byRent[0].rent)} a month. Seattle: ${fmt(rentInfo && rentInfo.seattle_median_rent)}.</>) : "Loading…")
+            : zr.length ? (zip && mine
+              ? <>{zip} has {rounded(mine.homes)} rental homes, {pctOf(mine.homes, allHomes)}% of Seattle's.</>
+              : <>Rentals are most packed in and around downtown. <b>{zr[0].zip}</b> has the most.</>)
             : "Loading…"}
         </p>
         <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 560px) minmax(240px, 1fr)", gap: 24, alignItems: "start" }}>
-          <AreaMap rows={mapRows} light={C.rentalLight} dark={C.rentalDark} picked={zip ? [zip] : []} height={640} opacity={0.8}
-                   ariaLabel="Map of Seattle ZIP codes shaded by number of rental homes"
-                   hover={(r) => <><b>{r.id}</b><br />{fmt(r.homes)} rental homes in {fmt(r.buildings)} buildings</>} />
+          <AreaMap rows={mapRows} light={layer === "rent" ? "#E8EEF7" : C.rentalLight} dark={layer === "rent" ? C.navy : C.rentalDark}
+                   picked={zip ? [zip] : []} height={640} opacity={layer === "rent" ? 0.72 : 0.65}
+                   zmin={layer === "rent" ? rentLo : 0} colorscale={layer === "rent" ? RENT_SCALE : undefined}
+                   ariaLabel={layer === "rent" ? "Map of Seattle ZIP codes shaded by typical rent" : "Map of Seattle ZIP codes shaded by number of rental homes"}
+                   hover={(r) => <><b>{r.id}</b><br />
+                     {r.rent != null ? <>Typical rent: <b>${fmt(r.rent)}</b> a month{r.moe ? ` (± $${fmt(r.moe)})` : ""}<br /></> : null}
+                     {fmt(r.homes)} rental homes in {fmt(r.buildings)} buildings</>} />
           <div>
-            <div className="rh-flabel">Rental homes</div>
-            <Legend light={C.rentalLight} dark={C.rentalDark} left="Fewer" right={zr[0] ? rounded(zr[0].homes) : ""} />
+            <div className="rh-flabel">{layer === "rent" ? "Typical rent a month" : "Rental homes"}</div>
+            {layer === "rent"
+              ? <Legend background={`linear-gradient(90deg, ${RENT_SCALE.map((c) => c[1]).join(", ")})`} left={allRents.length ? `$${fmt(rentLo)}` : ""} right={allRents.length ? `$${fmt(rentHi)}` : ""} />
+              : <Legend light={C.rentalLight} dark={C.rentalDark} left="Fewer" right={zr[0] ? rounded(zr[0].homes) : ""} />}
             {zip ? <div style={{ marginTop: 12, fontSize: 13 }}><span className="rh-key"><span className="rh-swatch" style={{ border: `2px solid ${C.picked}` }} />{zip}</span></div> : null}
-            <div className="rh-flabel" style={{ marginTop: 20 }}>Most rental homes</div>
+            <div className="rh-flabel" style={{ marginTop: 20 }}>{layer === "rent" ? "Highest typical rent" : "Most rental homes"}</div>
             <ol style={{ margin: "4px 0 0", paddingLeft: 20, fontSize: 14, lineHeight: 1.7 }}>
-              {zr.slice(0, 5).map((r) => <li key={r.zip}><b>{r.zip}</b> · {rounded(r.homes)} homes</li>)}
+              {layer === "rent"
+                ? byRent.slice(0, 5).map((r) => <li key={r.id}><b>{r.id}</b> · ${fmt(r.rent)} a month</li>)
+                : zr.slice(0, 5).map((r) => <li key={r.zip}><b>{r.zip}</b> · {rounded(r.homes)} homes</li>)}
             </ol>
-            <p className="rh-note">Hover the map for any ZIP code.</p>
+            <p className="rh-note">{layer === "rent" ? `Rent paid, ${rentInfo ? rentInfo.rent_years : "2020–2024"}. Ranked: ZIPs with 500+ rental homes.` : "Hover the map for any ZIP code."}</p>
           </div>
         </div>
       </section>
@@ -155,7 +181,7 @@ export default function Dashboard({ givens }) {
       <section className="rh-card">
         <h3>How many buildings had a violation?</h3>
         <p className="rh-answer">
-          {smallR && bigR ? <>Bigger buildings had more: <b style={{ color: C.violation }}>{fmt(bigR.rate)} in 100</b> with 50+ homes, <b style={{ color: C.violation }}>{smallR.rate < 1 ? "under 1" : fmt(smallR.rate)}</b> for single homes.</> : "Loading…"}
+          {smallR && bigR ? <>Large buildings had more: <b style={{ color: C.violation }}>{fmt(bigR.rate)} in 100</b>, vs. <b style={{ color: C.violation }}>{smallR.rate < 1 ? "under 1" : fmt(smallR.rate)}</b> for houses.</> : "Loading…"}
         </p>
         <Chart rows={lolli} spec={lollipopSpec} />
         <p className="rh-note">Out of 100 buildings of each size {where}. {recent ? "Last 3 years" : "Since 2003"}.</p>
@@ -165,10 +191,11 @@ export default function Dashboard({ givens }) {
         <h3>About this data</h3>
         <ul>
           <li><b>Rental buildings</b> are all buildings registered as rentals with the City of Seattle. A building is every registration at one address; condo towers register each unit separately. "Homes" are rental units.</li>
-          <li><b>Building size</b> is the number of rental homes registered at the address. Buildings that list no homes are left out. A single-home rental can be a house, an ADU or one condo.</li>
+          <li><b>Building size</b> is the number of rental homes registered at the address: houses have 1, small buildings 2–19, large buildings 20 or more. A "house" can also be an ADU or one condo. Buildings that list no homes are left out. All registered rentals are homes.</li>
+          <li><b>Typical rent</b> is the median gross rent from the Census Bureau's American Community Survey, {rentInfo ? rentInfo.rent_years : "2020–2024"} (5-year estimates): half of renters pay more, half less, including utilities. It covers all renters, not only people who just moved, so new leases usually cost more. ZIP codes use the Census's ZIP code areas (ZCTAs), which closely match ZIP codes. Small ZIP codes have wider margins of error (shown on hover).</li>
           <li><b>Bigger buildings have more homes</b>, so more chances for a violation. Per home, they aren't necessarily worse.</li>
           <li><b>ZIP code shapes</b> come from King County GIS (ZIP codes with large water bodies removed). About 3% of rentals had no ZIP code and were given the ZIP of nearby rentals.</li>
-          <li>Source: Seattle Open Data (Rental Property Registration; Code Complaints and Violations) and King County GIS.</li>
+          <li>Source: Seattle Open Data (Rental Property Registration; Code Complaints and Violations), King County GIS, and the U.S. Census Bureau (American Community Survey 2020–2024).</li>
         </ul>
       </section>
     </PageShell>

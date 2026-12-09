@@ -18,10 +18,51 @@ export const chartConfig = {
   legend: { labelColor: C.text, labelFontSize: 12, orient: "top", title: null },
 };
 
-// A chart from rows: nothing (not raw errors) while loading or on failure.
+// Instant hover box for Vega charts. malloyyo's <VegaChart> puts a chart's tooltip into the browser's
+// native `title` attribute, which shows late or not at all. This catches that text the moment Vega sets
+// it, removes it, and shows the same lines right away in a box beside the mouse (as in my NYC dashboard).
+export function TipBox({ children }) {
+  const ref = useRef(null);
+  const [tip, setTip] = useState(null);
+  const [pos, setPos] = useState({ x: 0, y: 0, w: 0 });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const mo = new MutationObserver((ms) => {
+      for (const m of ms) {
+        const v = m.target.getAttribute("title");
+        if (v === null) continue;
+        setTip(v === "" ? null : v.split("\n"));
+        m.target.removeAttribute("title");
+      }
+    });
+    mo.observe(el, { subtree: true, attributes: true, attributeFilter: ["title"] });
+    return () => mo.disconnect();
+  }, []);
+  const move = (e) => { const r = ref.current.getBoundingClientRect(); setPos({ x: e.clientX - r.left, y: e.clientY - r.top, w: r.width }); };
+  const flip = pos.x > pos.w - 260;
+  return (
+    <div ref={ref} style={{ position: "relative" }} onMouseMove={move} onMouseLeave={() => setTip(null)}>
+      {children}
+      {tip ? (
+        <div className="rh-hover" style={{ top: pos.y + 14, ...(flip ? { right: pos.w - pos.x + 14 } : { left: pos.x + 14 }) }}>
+          {tip.map((line, i) => {
+            const k = line.indexOf(": ");
+            const label = k < 0 ? "" : line.slice(0, k).trim();
+            return k < 0 ? <div key={i}><b>{line}</b></div>
+              : <div key={i}>{label ? <span style={{ color: C.sub }}>{label}: </span> : null}<b>{line.slice(k + 2)}</b></div>;
+          })}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+// A chart from rows, with instant hover numbers: nothing (not raw errors) while loading or on failure.
 export function Chart({ spec, rows }) {
-  if (!rows || !rows.length) return <div style={{ height: spec.height || 200, background: "#F6F7F9", borderRadius: 6 }} />;
-  return <VegaChart spec={spec} data={rows} />;
+  const chart = React.useMemo(() => (rows && rows.length ? <VegaChart spec={spec} data={rows} /> : null), [spec, rows]);
+  if (!chart) return <div style={{ height: spec.height || 200, background: "#F6F7F9", borderRadius: 6 }} />;
+  return <TipBox>{chart}</TipBox>;
 }
 
 // One line over time. x: a temporal field ("month") or ordinal ("opened_in").
@@ -109,7 +150,8 @@ export function SizedChart({ make, rows, height = 300 }) {
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  return <div ref={ref} style={{ width: "100%", minHeight: height }}>{w > 0 && rows && rows.length ? <VegaChart spec={make(w)} data={rows} /> : null}</div>;
+  const chart = React.useMemo(() => (w > 0 && rows && rows.length ? <VegaChart spec={make(w)} data={rows} /> : null), [w, rows, make]);
+  return <div ref={ref} style={{ width: "100%", minHeight: height }}>{chart ? <TipBox>{chart}</TipBox> : null}</div>;
 }
 
 // A plain Plotly chart (not a map), e.g. a treemap. Errors become a short message.

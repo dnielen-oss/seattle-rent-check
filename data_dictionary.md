@@ -1,6 +1,6 @@
 # Data dictionary
 
-The dashboard reads nine Parquet files in `data/`, built by `scripts/build_data.py` from the raw
+The dashboard reads eleven Parquet files in `data/`, built by `scripts/build_data.py` from the raw
 downloads in `data/raw/` (`scripts/03_fetch_raw.py`). Sources:
 
 - Rental Property Registration, Seattle Open Data `j2xh-c7vt`: <https://cos-data.seattle.gov/d/j2xh-c7vt>
@@ -12,6 +12,11 @@ downloads in `data/raw/` (`scripts/03_fetch_raw.py`). Sources:
   <https://services.arcgis.com/Ej0PsM5Aw677QF1W/arcgis/rest/services/ZIPCODE_SHORE_AREA_790/FeatureServer/0>
 - Seattle Police Department Beats, City of Seattle GIS:
   <https://services.arcgis.com/ZOyb2t4B0UYuYNYH/arcgis/rest/services/Current_Beats/FeatureServer/0>
+- Median gross rent, Census Bureau American Community Survey 2020–2024 5-year estimates, table B25064
+  (table-based summary file, all geographies, no API key):
+  <https://www2.census.gov/programs-surveys/acs/summary_file/2024/table-based-SF/data/5YRData/acsdt5y2024-b25064.dat>
+- Population, 2020 Census, TIGER/Line 2020 blocks for Washington (`POP20`):
+  <https://www2.census.gov/geo/tiger/TIGER2020/TABBLOCK20/tl_2020_53_tabblock20.zip>
 
 **Left out on purpose (privacy):** landlord and contact names, property names (they often hold a
 person's name or a mailing address), and the free-text complaint descriptions (written by tenants;
@@ -86,6 +91,7 @@ Building orders; plus untyped records whose description mentions a housing probl
 | `center_lat`, `center_lon` | Center point, for labels. |
 | `shape_geojson` | The beat's outline as GeoJSON text, simplified to about 5 m, for the map. |
 | `area_name` | Plain name from the neighborhood(s) the beat covers most (Neighborhood Map Atlas), e.g. `Downtown / International District`; `Water` for water beats. Pages show this, never the beat code. Made by `scripts/area_names.py`. |
+| `population_2020` | 2020 Census population: King County blocks whose inside point lies in the beat. All 55 beats hold 753,574 people (2% above Seattle's official 737,015: a few beats reach past the city line). |
 
 ## zip_beats.parquet: ZIP code to beat lookup (121 rows)
 
@@ -99,7 +105,8 @@ the ZIP itself.
 
 ## build_info.parquet: one row
 
-`built_on`, `crime_first_month`, `crime_last_month`, `crime_months` (36: "per year" = total × 12 ÷ this), `housing_newest_record`, `rentals_newest_registration`.
+`built_on`, `crime_first_month`, `crime_last_month`, `crime_months` (36: "per year" = total × 12 ÷ this), `housing_newest_record`, `rentals_newest_registration`,
+`seattle_median_rent` and `seattle_rent_moe` (Seattle city's median gross rent and its 90% margin of error, dollars a month: 2,030 ± 22), `rent_years` (`2020–2024`), `seattle_population_2020` (sum of `beats.population_2020`).
 
 ## crime_types.parquet: crimes by beat and type (36 complete months)
 
@@ -118,3 +125,31 @@ the ZIP itself.
 | `zip` | 5-digit ZIP code. |
 | `area_km2` | Land area. |
 | `shape_geojson` | Outline from King County GIS (large water bodies removed), simplified to about 10 m. |
+
+## rents.parquet: typical rent by ZIP code (30 ZIP codes)
+
+| Column | Meaning |
+|---|---|
+| `zip` | 5-digit ZIP code (Census ZIP code area, ZCTA, which closely matches the ZIP code). |
+| `median_rent` | Median gross rent, dollars a month, ACS 2020–2024: half of renters pay more, half less, including utilities. All renters, not only recent movers. |
+| `rent_moe` | 90% margin of error, dollars. Large for small ZIP codes (98164: ±397). |
+
+Rent is per ZIP code, never per building. Pages call it "typical rent".
+
+## zip_crime.parquet: crime around each ZIP code, for the ratings (30 ZIP codes)
+
+| Column | Meaning |
+|---|---|
+| `zip` | 5-digit ZIP code. |
+| `rental_homes` | Registered rental homes in the ZIP. Ratings need 500 or more. |
+| `areas` | Number of beats holding the ZIP's rentals (the same beats as the ZIP filter, from zip_beats). |
+| `population` | 2020 Census population of those beats (whole beats). |
+| `violent_per_area`, `property_per_area` | Crimes a year in the average one of those beats (rating method a). |
+| `violent_per_1000`, `property_per_1000` | Crimes a year per 1,000 residents of those beats (method b, used on the page). |
+
+The page ranks the 23 ZIP codes with 500+ rental homes into five equal groups (DECISIONS.md #28).
+
+## Building size (model field `rentals.building_size`)
+
+From `building_units`, all homes registered at the address: `Houses (1 home)` (1 or unknown),
+`Small buildings (2–19 homes)`, `Large buildings (20+ homes)`. Used by the "Building size" filter.

@@ -1,7 +1,7 @@
 import React from "react";
 import { useQuery } from "@malloyyo/dashboard";
 import {
-  C, PageShell, BuildingSearch, FriendlyError, Tile, useGoTo,
+  C, PageShell, FilterBar, FriendlyError, Tile, useGoTo,
   fmt, fmtDay, toDate, titleAddress, plural, inHundred, selectedZip, average, vsAverage, capital,
 } from "./shared/ui.jsx";
 
@@ -58,6 +58,8 @@ export default function Dashboard({ givens }) {
   const beatsQ = useQuery({ query: "beat_crime_all" });
   const cityQ = useQuery({ query: "city_buildings" });
   const datesQ = useQuery({ query: "building_dates" });
+  const rentsQ = useQuery({ query: "building_rents" });
+  const rentInfoQ = useQuery({ query: "building_rent_info" });
   const b = bQ.rows && bQ.rows[0];
   const regs = regsQ.rows || [];
   const recs = recQ.rows || [];
@@ -116,19 +118,16 @@ export default function Dashboard({ givens }) {
     );
   }
 
-  const filtersBar = (
-    <>
-      <div style={{ paddingBottom: 6 }}>{back}</div>
-      <BuildingSearch givens={givens} />
-    </>
-  );
+  const zipRent = b ? (rentsQ.rows || []).find((r) => r.zip === b.zip_code) : null;
+  const rentInfo = rentInfoQ.rows && rentInfoQ.rows[0];
+  const filtersBar = <FilterBar givens={givens} extra={<div style={{ alignSelf: "center" }}>{back}</div>} />;
 
   return (
     <PageShell current="building" filtersBar={filtersBar}>
       <header>
-        <div className="rh-kicker">Building record{found ? ` · ZIP ${b.zip_code}` : ""}</div>
         <h1>{found ? titleAddress(b.building_name) : "Building record"}</h1>
         {found ? <p className="rh-lead">{plural(units, "rental home")} · Seattle, WA {b.zip_code}</p> : null}
+        {found && zipRent ? <p className="rh-lead" style={{ marginTop: 6 }}>Typical rent in this ZIP: <b style={{ color: C.navy }}>${fmt(zipRent.median_rent)} a month</b>{rentInfo ? ` (Seattle: $${fmt(rentInfo.seattle_median_rent)}), ${rentInfo.rent_years}.` : "."} Rent is known per ZIP code, not per building.</p> : null}
       </header>
       <FriendlyError errors={[bQ.error, recQ.error, regsQ.error]} what="Part of this record" />
       {verdict}
@@ -137,13 +136,13 @@ export default function Dashboard({ givens }) {
         <>
           <div className="rh-tiles">
             <Tile q="Violations" color={C.violation} value={fmt(v3)} unit="in 3 years"
-                  label={`${fmt(b.violation_count)} since 2003`} />
+                  line={`${fmt(b.violation_count)} since 2003.`} />
             <Tile q="Complaints" color={C.complaintText} value={fmt(c3)} unit="in 3 years"
-                  label={`${fmt(b.complaint_count)} since 2003`} />
+                  line={`${fmt(b.complaint_count)} since 2003.`} />
             <Tile q="Violent crimes nearby" color={C.violent} value={myBeat ? fmt(myBeat.violent_per_year) : "–"} unit="a year"
-                  label={myBeat ? capital(vsAverage(myBeat.violent_per_year, avgV)) : "No data"} />
+                  line={myBeat ? `${capital(vsAverage(myBeat.violent_per_year, avgV))}.` : "No data."} />
             <Tile q="Property crimes nearby" color={C.propertyText} value={myBeat ? fmt(myBeat.property_per_year) : "–"} unit="a year"
-                  label={myBeat ? capital(vsAverage(myBeat.property_per_year, avgP)) : "No data"} />
+                  line={myBeat ? `${capital(vsAverage(myBeat.property_per_year, avgP))}.` : "No data."} />
           </div>
 
           <RecordsTable title="Violations" color={C.violation} rows={violations} cutoff={cutoff}
@@ -188,6 +187,7 @@ export default function Dashboard({ givens }) {
               <li>Records match this address, or were filed at the same map point (a corner or neighboring address on the same lot). A record about one unit counts for the whole building.</li>
               <li>"Problem" is guessed from keywords. Complaint texts aren't shown because they can contain names. The city's record page has the details.</li>
               <li>"Nearby" crime is the police department's area (beat) this building is in. The Seattle average is the average of the city's 51 land beats. Crimes are reported crimes, Dec 2023 – Nov 2026.</li>
+              <li>"Typical rent" is the median gross rent in this ZIP code from the Census Bureau's American Community Survey{rentInfo ? `, ${rentInfo.rent_years}` : ""} (5-year estimates), including utilities. It covers all renters, so new leases usually cost more. It isn't this building's rent.</li>
               <li>No landlord, owner or tenant names are shown.</li>
             </ul>
             <p className="rh-note">{back}</p>

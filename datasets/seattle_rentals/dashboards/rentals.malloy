@@ -4,7 +4,7 @@
 import "../rent_here.malloy"
 import "../givens.malloy"
 
-source: sel_rentals is rentals extend { where: zip ~ $ZIP }
+source: sel_rentals is rentals extend { where: zip ~ $ZIP, building_size ~ $SIZE }
 
 // ── What kinds of rental buildings are there? (and how many had a violation, by size) ──────
 // Step 1: one row per building with its homes and violations; step 2: group by size.
@@ -41,7 +41,7 @@ query: rentals_by_size is sel_rentals -> {
 
 // ── Where are the rentals? (all ZIPs; the page highlights the picked one) ───────────────────
 query: rentals_by_zip is rentals -> {
-  where: zip is not null
+  where: zip is not null, building_size ~ $SIZE
   group_by: zip
   aggregate: building_count, unit_count
   order_by: unit_count desc
@@ -50,4 +50,13 @@ query: rentals_by_zip is rentals -> {
 // ── ZIP code shapes for the map ─────────────────────────────────────────────────────────────
 query: zip_shapes is zips -> {
   group_by: zip, shape_geojson
+}
+
+// ── Rent by ZIP (Census ACS), for the map's rent layer ─────────────────────────────────────
+query: zip_rents is rents -> {
+  group_by: zip, median_rent, rent_moe
+}
+
+query: rent_dates is build_info -> {
+  group_by: seattle_median_rent, rent_years
 }

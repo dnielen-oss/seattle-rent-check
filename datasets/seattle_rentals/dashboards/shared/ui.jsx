@@ -1,11 +1,11 @@
-// Shared by every page of "Should I Rent Here? Seattle": colors, CSS, the page frame (navy header
+// Shared by every page of "Seattle Rent Check": colors, CSS, the page frame (navy header
 // with page tabs, sticky filter bar, centered 1240 px column), number formats, and the cards,
 // tiles, verdict box and building search the pages use.
 //
 // The frame and card style come from my CFPB Consumer Complaints dashboard (shared/ui.jsx there),
 // so the portfolio looks consistent; the guidance style comes from its "Should I File?" page.
 import React, { useEffect, useState } from "react";
-import { Controls, Given, filters, useGiven, useQuery } from "@malloyyo/dashboard";
+import { Controls, Given, filters, useGiven, useQuery, useUrlState } from "@malloyyo/dashboard";
 
 // ── Colors: one meaning = one color, everywhere (tiles, map, charts, tables) ────────────────
 // Families from the Okabe-Ito colorblind-safe palette: crime = reddish purple, housing = bluish
@@ -55,23 +55,34 @@ html, body { background: ${C.bg} !important; color: ${C.text}; margin: 0; }
 }
 .rh-sticky { position: sticky; top: 0; z-index: 50; box-shadow: 0 2px 6px rgba(11,37,69,.12); }
 .rh-top { background: ${C.navy}; color: #fff; }
-.rh-top-inner { max-width: 1240px; margin: 0 auto; padding: 0 24px; box-sizing: border-box; display: flex; align-items: stretch;
-  gap: clamp(12px, 1.6vw, 28px); height: 58px; }
+.rh-top-inner { max-width: 1240px; margin: 0 auto; padding: 0 24px; box-sizing: border-box; display: grid; grid-template-columns: 1fr auto 1fr;
+  align-items: stretch; gap: 16px; height: 58px; }
 .rh-brand { flex: none; display: flex; align-items: center; font-weight: 700; font-size: 19px; color: #fff; text-decoration: none; white-space: nowrap; }
 .rh-brand:hover { text-decoration: underline; }
-.rh-tabs { display: flex; min-width: 0; }
+.rh-tabs { display: flex; min-width: 0; justify-content: center; }
 .rh-tab { background: none; border: 0; color: #C9D6E8; font: inherit; font-size: 15px; padding: 0 12px; display: flex; align-items: center;
   cursor: pointer; border-top: 3px solid transparent; border-bottom: 3px solid transparent; white-space: nowrap; }
 .rh-tab:hover { color: #fff; }
 .rh-tab[aria-current="page"] { color: #fff; font-weight: 600; border-bottom-color: ${C.picked}; }
-.rh-filters { background: #fff; border-bottom: 1px solid ${C.border}; }
-.rh-filters-inner { max-width: 1240px; margin: 0 auto; padding: 8px 24px 10px; box-sizing: border-box; display: flex; align-items: flex-end; gap: 24px; flex-wrap: wrap; }
-.rh-flabel { color: ${C.sub}; margin-bottom: 3px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
-.rh-zip > * { background: #fff !important; border: 0 !important; margin: 0 !important; padding: 0 !important; }
-.rh-zip label, .rh-zip .dash-label { color: ${C.sub}; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
-.rh-zip select { font-size: 15px; min-width: 170px; min-height: 34px; border: 1px solid ${C.inputBorder} !important; border-radius: 6px !important; padding: 4px 8px; background: #fff; color: ${C.text}; }
-.rh-search { position: relative; width: 340px; max-width: 100%; }
-.rh-search input { width: 100%; box-sizing: border-box; min-height: 34px; font: inherit; font-size: 15px; padding: 5px 10px; border: 1px solid ${C.inputBorder}; border-radius: 6px; color: ${C.text}; }
+.rh-filters { background: #E8EEF6; border-bottom: 1px solid #C9D4E3; }
+.rh-filters-inner { max-width: 1240px; margin: 0 auto; padding: 12px 24px 14px; box-sizing: border-box; display: flex; align-items: flex-end; gap: 14px; flex-wrap: wrap; }
+.rh-filters-title { align-self: center; font-size: 15px; font-weight: 800; color: ${C.navy}; letter-spacing: .01em; padding-right: 4px; white-space: nowrap; }
+.rh-filters-title small { display: block; font-size: 12px; font-weight: 500; color: ${C.sub}; }
+.rh-flabel { color: ${C.sub}; margin-bottom: 4px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.rh-zip > * { background: transparent !important; border: 0 !important; margin: 0 !important; padding: 0 !important; }
+.rh-zip label, .rh-zip .dash-label { color: ${C.sub}; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.rh-zip select { font-size: 16px; min-width: 150px; min-height: 42px; border: 1px solid ${C.inputBorder} !important; border-radius: 8px !important; padding: 6px 10px; background: #fff; color: ${C.text}; }
+.rh-clear { all: unset; cursor: pointer; min-height: 42px; box-sizing: border-box; padding: 0 16px; display: inline-flex; align-items: center; border-radius: 8px;
+  border: 1px solid ${C.navy}; color: ${C.navy}; background: #fff; font-size: 15px; font-weight: 700; }
+.rh-clear:hover { background: ${C.navy}; color: #fff; }
+.rh-clear:focus-visible { outline: 2px solid ${C.picked}; outline-offset: 2px; }
+.rh-howto { background: #EAF0F8; border: 1px solid #C9D4E3; border-left: 8px solid ${C.navy}; border-radius: 12px; padding: 18px 24px 20px; }
+.rh-howto h2 { margin: 0 0 14px; font-size: 22px; color: ${C.navy}; }
+.rh-howto .rh-steps li { font-size: 18px; font-weight: 600; align-items: center; }
+.rh-howto .rh-steps li::before { width: 40px; height: 40px; font-size: 20px; background: ${C.navy}; }
+.rh-howto .rh-words { border-top-color: #C9D4E3; font-size: 14px; }
+.rh-search { position: relative; width: 250px; max-width: 100%; }
+.rh-search input { width: 100%; box-sizing: border-box; min-height: 42px; font: inherit; font-size: 16px; padding: 6px 12px; border: 1px solid ${C.inputBorder}; border-radius: 8px; color: ${C.text}; background: #fff; }
 .rh-search input::placeholder { color: ${C.faint}; }
 .rh-results { position: absolute; z-index: 60; top: 100%; left: 0; right: 0; margin-top: 4px; background: #fff; border: 1px solid ${C.border}; border-radius: 8px;
   box-shadow: 0 6px 18px rgba(11,37,69,.15); overflow: hidden; }
@@ -81,6 +92,8 @@ html, body { background: ${C.bg} !important; color: ${C.text}; margin: 0; }
 .rh-results .empty { padding: 8px 12px; color: ${C.sub}; font-size: 13px; }
 .rh-seg { display: inline-flex; border: 1px solid ${C.inputBorder}; border-radius: 6px; overflow: hidden; }
 .rh-seg button { all: unset; cursor: pointer; padding: 6px 12px; font-size: 14px; color: ${C.text}; background: #fff; }
+.rh-filters .rh-seg { border-radius: 8px; }
+.rh-filters .rh-seg button { padding: 0 14px; min-height: 40px; display: inline-flex; align-items: center; font-size: 15px; }
 .rh-seg button + button { border-left: 1px solid ${C.inputBorder}; }
 .rh-seg button[aria-pressed="true"] { background: ${C.navy}; color: #fff; font-weight: 600; }
 .rh-seg button:focus-visible { outline: 2px solid ${C.picked}; outline-offset: -2px; }
@@ -99,12 +112,26 @@ html, body { background: ${C.bg} !important; color: ${C.text}; margin: 0; }
   display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 15px; }
 .rh-words { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; margin-top: 14px; padding-top: 12px; border-top: 1px solid ${C.line}; font-size: 13px; color: ${C.sub}; line-height: 1.4; }
 .rh-words b { color: ${C.text}; display: block; font-size: 13px; }
-.rh-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+.rh-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
+.rh-ratings { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.rh-problems ol { margin: 8px 0 0; padding-left: 20px; font-size: 13.5px; line-height: 1.45; }
+.rh-problems li { margin-bottom: 6px; }
+.rh-rating { background: #fff; border: 1px solid #DDE2E8; border-top: 5px solid; border-radius: 10px; padding: 14px 18px 12px; }
+.rh-rating-q { font-size: 14px; font-weight: 700; color: ${C.text}; }
+.rh-rating-v { font-size: 26px; font-weight: 800; line-height: 1.15; margin-top: 6px; }
+.rh-rating-sub { font-size: 13px; color: ${C.sub}; }
+.rh-scale { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; margin-top: 10px; }
+.rh-scale span { height: 8px; border-radius: 2px; }
+.rh-scale-ends { display: flex; justify-content: space-between; font-size: 11px; color: ${C.sub}; margin-top: 3px; }
+.rh-rating-line { font-size: 13.5px; margin-top: 8px; }
+.rh-how { margin-top: 8px; font-size: 13px; color: ${C.sub}; }
+.rh-how summary { cursor: pointer; color: ${C.navy}; font-weight: 600; }
+.rh-how[open] summary { margin-bottom: 4px; }
 .rh-tile { background: #fff; border: 1px solid ${C.border}; border-radius: 10px; padding: 14px 16px; border-top: 4px solid ${C.border}; }
 .rh-tile .q { font-size: 13px; color: ${C.sub}; font-weight: 600; }
 .rh-tile .v { font-size: 36px; font-weight: 800; line-height: 1.1; margin: 6px 0 2px; font-variant-numeric: tabular-nums; }
 .rh-tile .v small { font-size: 16px; font-weight: 600; color: ${C.sub}; margin-left: 4px; }
-.rh-tile .l { font-size: 14px; color: ${C.text}; line-height: 1.35; }
+.rh-tile .l { font-size: 14px; color: ${C.text}; line-height: 1.4; margin-top: 4px; }
 .rh-tile .c { font-size: 12.5px; color: ${C.sub}; margin-top: 6px; line-height: 1.35; }
 .rh-table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .rh-table th { text-align: left; font-weight: 600; font-size: 12px; color: ${C.sub}; padding: 8px 10px; border-bottom: 1px solid ${C.border}; white-space: nowrap; }
@@ -138,13 +165,14 @@ a.rh-ext { color: ${C.navy}; }
 @media (max-width: 900px) {
   .rh-steps, .rh-words { grid-template-columns: 1fr; }
   .rh-tiles { grid-template-columns: 1fr 1fr; }
+  .rh-ratings { grid-template-columns: 1fr; }
 }
 `;
 
 // ── Pages and navigation ─────────────────────────────────────────────────────────────────────
 // The tabs in the navy header. The building page is opened from a building, not from a tab.
 export const PAGES = [
-  { slug: "overview", label: "Should I rent here?" },
+  { slug: "overview", label: "Where to rent" },
   { slug: "housing", label: "Housing problems" },
   { slug: "crime", label: "Crime" },
   { slug: "rentals", label: "Rentals" },
@@ -187,8 +215,9 @@ export function PageShell({ current, filtersBar, children, footer }) {
       <style>{CSS}</style>
       <div className="rh-sticky">
         <div className="rh-top"><div className="rh-top-inner">
-          <a className="rh-brand" href="overview.html" onClick={(e) => { e.preventDefault(); goTo("overview", {}, false); }}>Should I Rent Here? Seattle</a>
+          <a className="rh-brand" href="overview.html" onClick={(e) => { e.preventDefault(); goTo("overview", {}, false); }}>Seattle Rent Check</a>
           <Tabs current={current} />
+          <span aria-hidden="true" />
         </div></div>
         {filtersBar ? <div className="rh-filters"><div className="rh-filters-inner">{filtersBar}</div></div> : null}
       </div>
@@ -198,6 +227,47 @@ export function PageShell({ current, filtersBar, children, footer }) {
       </main>
     </div>
   );
+}
+
+// The filter bar on every page: "Filter this page", the ZIP menu, address search, and (where the page
+// counts rentals or housing problems) building size and the years switch, plus "Clear filters".
+// Clearing resets ZIP, size, years and the search box; maps then zoom back to all of Seattle.
+const SIZE_OPTIONS = [["", "All"], ["Houses (1 home)", "Houses"], ["Small buildings (2–19 homes)", "Small"], ["Large buildings (20+ homes)", "Large"]];
+export function FilterBar({ givens, size = false, years = false, extra = null }) {
+  const zipG = useGiven("ZIP"), sizeG = useGiven("SIZE");
+  const [yearsV, setYears] = useUrlState("years", "3");
+  const [searchKey, setSearchKey] = useState(0);
+  const sizeNow = SIZE_OPTIONS.find(([v]) => v && String(sizeG.value || "").includes(v.split(" (")[0]));
+  const anySet = !!(zipG.value || sizeG.value || yearsV !== "3");
+  const clear = () => { zipG.set(""); sizeG.set(""); setYears("3"); setSearchKey((k) => k + 1); };
+  return (
+    <>
+      <div className="rh-filters-title">Filter this page<small>Pick one or more</small></div>
+      {extra}
+      <ZipFilter />
+      <BuildingSearch key={searchKey} givens={givens} />
+      {size ? (
+        <div>
+          <div className="rh-flabel">Building size</div>
+          <Switch label="Building size" value={sizeNow ? sizeNow[0] : ""}
+                  onChange={(v) => sizeG.set(v ? filters.oneOf(v) : "")} options={SIZE_OPTIONS} />
+        </div>
+      ) : null}
+      {years ? (
+        <div>
+          <div className="rh-flabel">Years</div>
+          <Switch label="Years" value={yearsV} onChange={setYears} options={[["3", "Last 3 years"], ["all", "Since 2003"]]} />
+        </div>
+      ) : null}
+      <button className="rh-clear" onClick={clear} aria-disabled={!anySet}>Clear filters</button>
+    </>
+  );
+}
+// The building size picked in the filter, as plain text ("Houses"), or null.
+export function selectedSize(givens) {
+  const v = String((givens && givens.SIZE) || "");
+  const hit = SIZE_OPTIONS.find(([o]) => o && v.includes(o.split(" (")[0]));
+  return hit ? hit[1].toLowerCase() === "houses" ? "houses" : `${hit[1].toLowerCase()} buildings` : null;
 }
 
 // The ZIP menu (malloyyo's own control, restyled).
@@ -280,6 +350,7 @@ export const rounded = (n) => {
   if (n == null || Number.isNaN(v)) return "–";
   if (v >= 10000) return fmt(Math.round(v / 1000) * 1000);
   if (v >= 1000) return fmt(Math.round(v / 100) * 100);
+  if (v >= 100) return fmt(Math.round(v / 10) * 10); // 608 -> "610"
   return fmt(v);
 };
 // "2 in 100", "less than 1 in 100", "about 1 in 3"
@@ -347,13 +418,13 @@ export const capital = (t) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : t);
 
 // ── Small pieces ─────────────────────────────────────────────────────────────────────────────
 // A number tile: the question, the big number, what it means, and a comparison line.
-export function Tile({ q, value, unit, label, compare, color, loading }) {
+// Every card has the same three parts: what is counted (q), the big number, and one plain line.
+export function Tile({ q, value, unit, line, color, loading }) {
   return (
     <div className={"rh-tile" + (loading ? " rh-loading" : "")} style={{ borderTopColor: color || C.border }}>
       <div className="q">{q}</div>
       <div className="v" style={{ color: color || C.text }}>{value}{unit ? <small>{unit}</small> : null}</div>
-      <div className="l">{label}</div>
-      {compare ? <div className="c">{compare}</div> : null}
+      {line ? <div className="l">{line}</div> : null}
     </div>
   );
 }

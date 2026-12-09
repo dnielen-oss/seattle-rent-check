@@ -68,3 +68,12 @@ query: city_buildings is rentals -> {
 query: building_dates is build_info -> {
   group_by: built_on
 }
+
+// Typical rent in the building's ZIP code (Census ACS), and Seattle's, for the rent line.
+query: building_rents is rents -> {
+  group_by: zip, median_rent, rent_moe
+}
+
+query: building_rent_info is build_info -> {
+  group_by: seattle_median_rent, rent_years
+}

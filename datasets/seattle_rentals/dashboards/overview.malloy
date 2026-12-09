@@ -8,16 +8,14 @@ import "../rent_here.malloy"
 import "../givens.malloy"
 
 // Rentals and their matched records in the selected ZIP (by the rental's ZIP).
-source: sel_rentals is rentals extend { where: zip ~ $ZIP }
-// All housing records in the selected ZIP (by the record's own ZIP), for the map squares.
-source: sel_records is housing_records extend { where: zip ~ $ZIP }
+source: sel_rentals is rentals extend { where: zip ~ $ZIP, building_size ~ $SIZE }
 // Crime in the police beats that contain the selected ZIP's rentals. Beats don't follow ZIP
 // lines, so this reaches beyond the ZIP; the page says so.
 source: sel_crime is crime extend { where: zips.zip ~ $ZIP }
 
 // ── At a glance ──────────────────────────────────────────────────────────────────────────
 #" Should I rent here? Housing complaints, confirmed violations and reported crime around Seattle's registered rentals, for all of Seattle or one ZIP code.
-# artifact { title="Should I rent here?" }
+# artifact { title="Where should I rent in Seattle?" }
 query: overview is sel_rentals -> {
   aggregate:
     rental_count, building_count, unit_count,
@@ -27,6 +25,7 @@ query: overview is sel_rentals -> {
 
 // The same numbers for all of Seattle, to compare a ZIP with the city.
 query: city_overview is rentals -> {
+  where: building_size ~ $SIZE
   aggregate:
     rental_count, building_count, unit_count,
     complaint_count, violation_count, complaint_count_3y, violation_count_3y,
@@ -40,7 +39,13 @@ query: crime_headline is sel_crime -> {
 }
 
 query: data_dates is build_info -> {
-  group_by: built_on, crime_first_month, crime_last_month, housing_newest_record
+  group_by: built_on, crime_first_month, crime_last_month, housing_newest_record, seattle_median_rent, rent_years, seattle_population_2020
+}
+
+// Median gross rent in the selected ZIP (Census ACS); with no ZIP, every ZIP (the page uses Seattle's).
+query: rent_zip is rents -> {
+  where: zip ~ $ZIP
+  group_by: zip, median_rent, rent_moe
 }
 
 // ── The map ──────────────────────────────────────────────────────────────────────────────
@@ -69,38 +74,38 @@ query: zip_beats_selected is sel_rentals -> {
   order_by: building_count desc
 }
 
-// Housing records in squares of about 250 m (0.00225 degrees of latitude x 0.00333 of longitude).
-// At most ~2,600 squares (all years), under the static site's 5,000-row limit.
-query: heat_cells_3y is sel_records -> {
-  where: lat is not null and lon is not null and is_last_3_years
+// Housing records at registered rentals, in squares of about 250 m (0.00225 degrees of latitude x
+// 0.00333 of longitude). Each record counts once. Follows the ZIP and building size filters.
+query: heat_cells_3y is sel_rentals -> {
+  where: matched.record.lat is not null and matched.record.is_last_3_years
   group_by:
-    lat_cell is floor(lat / 0.00225) * 0.00225
-    lon_cell is floor(lon / 0.00333) * 0.00333
+    lat_cell is floor(matched.record.lat / 0.00225) * 0.00225
+    lon_cell is floor(matched.record.lon / 0.00333) * 0.00333
   aggregate: complaint_count, violation_count
 }
 
-query: heat_cells_all is sel_records -> {
-  where: lat is not null and lon is not null
+query: heat_cells_all is sel_rentals -> {
+  where: matched.record.lat is not null
   group_by:
-    lat_cell is floor(lat / 0.00225) * 0.00225
-    lon_cell is floor(lon / 0.00333) * 0.00333
+    lat_cell is floor(matched.record.lat / 0.00225) * 0.00225
+    lon_cell is floor(matched.record.lon / 0.00333) * 0.00333
   aggregate: complaint_count, violation_count
 }
 
-// Housing records per ZIP (for the map's answer line: where problems cluster).
-query: records_by_zip_3y is sel_records -> {
-  where: zip is not null and is_last_3_years
+// Violations at rentals per ZIP (for the map's answer line: where problems cluster).
+query: records_by_zip_3y is sel_rentals -> {
+  where: zip is not null
   group_by: zip
-  aggregate: violation_count, complaint_count
-  order_by: violation_count desc, complaint_count desc
+  aggregate: violation_count is violation_count_3y
+  order_by: violation_count desc
   limit: 5
 }
 
-query: records_by_zip_all is sel_records -> {
+query: records_by_zip_all is sel_rentals -> {
   where: zip is not null
   group_by: zip
-  aggregate: violation_count, complaint_count
-  order_by: violation_count desc, complaint_count desc
+  aggregate: violation_count
+  order_by: violation_count desc
   limit: 5
 }
 
@@ -136,4 +141,37 @@ query: top_buildings_all is sel_rentals -> {
     last_violation is max(last_violation_date)
   order_by: violations desc, complaints desc, building
   limit: 300
+}
+
+// ── ZIP ratings (shown when a ZIP is picked) ─────────────────────────────────────────────────
+// Crime around every ZIP, both ways (the page ranks ZIPs with 500+ rental homes into fifths).
+query: zip_crime_all is zip_crime -> {
+  group_by: zip, rental_homes, areas, population, violent_per_area, property_per_area, violent_per_1000, property_per_1000
+}
+// Violations in the last 3 years and rental homes in every ZIP, with the building size filter (not the ZIP filter).
+query: zip_violation_rates is rentals -> {
+  where: building_size ~ $SIZE, zip is not null
+  group_by: zip
+  aggregate: unit_count, violation_count_3y
+}
+
+// ── Rent layer of the map ────────────────────────────────────────────────────────────────────
+query: zip_shapes_rent is zips -> {
+  group_by: zip, shape_geojson
+}
+query: rent_all is rents -> {
+  group_by: zip, median_rent, rent_moe
+}
+
+// ── Most common problem types per ZIP (map hover, "Most common problems here") ─────────────────
+// Every ZIP (not the ZIP filter), with the building size filter. Types are keyword guesses.
+query: zip_problems_3y is rentals -> {
+  where: zip is not null, building_size ~ $SIZE, matched.record.record_id is not null and matched.record.is_last_3_years
+  group_by: zip, problem is matched.record.problem_type
+  aggregate: violation_count, complaint_count
+}
+query: zip_problems_all is rentals -> {
+  where: zip is not null, building_size ~ $SIZE, matched.record.record_id is not null
+  group_by: zip, problem is matched.record.problem_type
+  aggregate: violation_count, complaint_count
 }

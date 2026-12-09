@@ -1,6 +1,6 @@
 import React, { useMemo } from "react";
 import { useUrlState } from "@malloyyo/dashboard";
-import { C, PageShell, ZipFilter, BuildingSearch, Switch, FriendlyError, Tile, fmt, rounded, fmtMonth, selectedZip, average, vsAverage, capital, plural } from "./shared/ui.jsx";
+import { C, PageShell, FilterBar, Switch, FriendlyError, Tile, fmt, rounded, fmtMonth, selectedZip, average, vsAverage, capital, plural } from "./shared/ui.jsx";
 import { useRows, SizedChart, PlotlyBox, chartConfig, trendWords } from "./shared/charts.jsx";
 import { AreaMap, Legend } from "./shared/map.jsx";
 
@@ -14,26 +14,39 @@ const SUB = {
 };
 const subName = (s) => SUB[s] || (s ? s.charAt(0) + s.slice(1).toLowerCase() : s);
 
-// Heat grid: one row per type of crime, one column per month; darker = busier than that type's
-// usual month (so small and big types can share one grid).
+// Heat grid: one row per type of crime, one column per season (3 months), the count in every cell.
+// Color compares each cell with that crime's average season, so small and big types share one grid.
+const SEASONS = ["Winter", "Spring", "Summer", "Fall"]; // Dec–Feb, Mar–May, Jun–Aug, Sep–Nov
+function seasonOf(monthStart) {
+  const y = Number(String(monthStart).slice(0, 4)), m = Number(String(monthStart).slice(5, 7));
+  const idx = m === 12 || m <= 2 ? 0 : m <= 5 ? 1 : m <= 8 ? 2 : 3;
+  const year = m === 12 ? y + 1 : y; // December starts the next year's winter
+  return { label: `${SEASONS[idx]} ${year}`, order: year * 4 + idx };
+}
 const gridSpec = (width) => ({
-  width: width - 150, height: { step: 26 }, config: { ...chartConfig, axis: { ...chartConfig.axis, grid: false } },
+  width: width - 170, height: { step: 34 }, config: { ...chartConfig, axis: { ...chartConfig.axis, grid: false } },
   transform: [
-    { calculate: "toDate(slice(datum.month_start, 0, 10))", as: "month" },
     { joinaggregate: [{ op: "mean", field: "n", as: "usual" }], groupby: ["type"] },
     { calculate: "datum.n / datum.usual", as: "ratio" },
+    { calculate: "datum.ratio >= 1.1 ? 'More than usual' : datum.ratio <= 0.9 ? 'Fewer than usual' : 'About usual'", as: "vs" },
   ],
-  mark: { type: "rect", cornerRadius: 2, stroke: "#fff", strokeWidth: 1 },
   encoding: {
-    x: { field: "month", type: "ordinal", timeUnit: "utcyearmonth", title: null,
-      axis: { format: "%b %Y", labelAngle: 0, labelExpr: "month(datum.value) === 0 || month(datum.value) === 6 ? timeFormat(datum.value, '%b %Y') : ''", ticks: false, domain: false } },
+    x: { field: "season", type: "ordinal", title: null, sort: { field: "sorder" }, axis: { labelAngle: 0, labelFontSize: 11.5, ticks: false, domain: false, orient: "top",
+      labelExpr: "replace(datum.value, ' 20', \" '\")", labelPadding: 6 } },
     y: { field: "type", type: "nominal", title: null, sort: { field: "order" }, axis: { labelFontSize: 12.5, labelColor: C.text, ticks: false, domain: false } },
-    color: { field: "ratio", type: "quantitative", title: "vs. usual month",
-      scale: { domain: [0.6, 1, 1.4], range: ["#F7EEF4", "#C27BAE", "#5E1F4E"], clamp: true },
-      legend: { orient: "top", format: ".0%", gradientLength: 180, title: "Compared with a usual month", titleLimit: 300 } },
-    tooltip: [{ field: "type", title: "Crime" }, { field: "month", type: "temporal", timeUnit: "utcyearmonth", title: "Month", format: "%B %Y" },
-      { field: "n", title: "Reported", format: "," }, { field: "ratio", title: "vs. usual", format: ".0%" }],
   },
+  layer: [
+    { mark: { type: "rect", cornerRadius: 3, stroke: "#fff", strokeWidth: 2 },
+      encoding: {
+        color: { field: "ratio", type: "quantitative", title: "Compared with that crime's average season",
+          scale: { domain: [0.75, 1, 1.25], range: ["#F7EEF4", "#C27BAE", "#5E1F4E"], clamp: true },
+          legend: { orient: "bottom", direction: "horizontal", gradientLength: 220, titleLimit: 400, labelExpr: "datum.value <= 0.8 ? 'Fewer' : datum.value >= 1.2 ? 'More' : datum.value == 1 ? 'Usual' : ''" } },
+        tooltip: [{ field: "type", title: "Crime" }, { field: "season", title: "Season" }, { field: "n", title: "Reported", format: "," },
+          { field: "usual", title: "Average season", format: ",.0f" }, { field: "vs", title: "Compared" }],
+      } },
+    { mark: { type: "text", fontSize: 11.5, fontWeight: 600 },
+      encoding: { text: { field: "n", format: "," }, color: { condition: { test: "datum.ratio >= 1.08", value: "#fff" }, value: C.text } } },
+  ],
 });
 
 export default function Dashboard({ givens }) {
@@ -68,10 +81,19 @@ export default function Dashboard({ givens }) {
   const grid = useMemo(() => {
     const totals = new Map();
     for (const r of trend.rows) totals.set(r.offense_sub_category, (totals.get(r.offense_sub_category) || 0) + Number(r.offense_count));
-    const keep = new Set([...totals].filter(([, n]) => n >= 300).map(([s]) => s)); // drop very rare types (too noisy per month)
-    const order = (r) => (r.crime_type === "Violent" ? 0 : 100) - (totals.get(r.offense_sub_category) || 0) / 1e6;
-    return trend.rows.filter((r) => keep.has(r.offense_sub_category))
-      .map((r) => ({ month_start: r.month_start, type: `${subName(r.offense_sub_category)} (${r.crime_type.toLowerCase()})`, n: Number(r.offense_count), order: order(r) }));
+    const keep = new Set([...totals].filter(([, n]) => n >= 300).map(([s]) => s)); // drop very rare types (too noisy)
+    const cells = new Map();
+    for (const r of trend.rows) {
+      if (!keep.has(r.offense_sub_category)) continue;
+      const se = seasonOf(r.month_start);
+      const type = `${subName(r.offense_sub_category)} (${r.crime_type.toLowerCase()})`;
+      const key = `${type}|${se.label}`;
+      const order = (r.crime_type === "Violent" ? 0 : 100) - (totals.get(r.offense_sub_category) || 0) / 1e6;
+      const c = cells.get(key) || { type, season: se.label, sorder: se.order, order, n: 0 };
+      c.n += Number(r.offense_count);
+      cells.set(key, c);
+    }
+    return [...cells.values()];
   }, [trend.rows]);
 
   // 2. Areas map.
@@ -103,12 +125,11 @@ export default function Dashboard({ givens }) {
       tiling: { packing: "squarify", pad: 2 }, pathbar: { visible: false }, textfont: { size: 13 }, insidetextfont: { color: "#fff" } }];
   }, [kinds.rows]);
 
-  const filtersBar = (<><ZipFilter /><BuildingSearch givens={givens} /></>);
+  const filtersBar = <FilterBar givens={givens} />;
 
   return (
     <PageShell current="crime" filtersBar={filtersBar}>
       <header>
-        <div className="rh-kicker">Crime · {zip ? `Areas around ${zip}` : "All of Seattle"}</div>
         <h1>Crime in Seattle</h1>
         <p className="rh-lead">See if crime is going up, where it happens, and what kinds are reported.</p>
       </header>
@@ -116,15 +137,16 @@ export default function Dashboard({ givens }) {
 
       <div className="rh-tiles">
         <Tile q={zip ? "Property crimes a year nearby" : "Property crimes a year"} color={C.propertyText}
-              value={card ? fmt(card.property_per_year) : "…"} label="Theft, burglary, car theft and more" compare={zip ? `In the areas around ${zip}` : "All of Seattle"} />
+              value={card ? fmt(card.property_per_year) : "…"}
+              line={zip ? `In the areas around ${zip}.` : "Theft, burglary, car theft and more."} />
         <Tile q="Violent crime vs. last year" color={C.violent}
               value={vPct == null ? "…" : Math.abs(vPct) < 3 ? "Same" : `${vPct > 0 ? "+" : ""}${vPct}%`}
-              label="Last 12 months vs. the 12 before" compare={vPct != null && Math.abs(vPct) < 3 ? `Change: ${vPct > 0 ? "+" : ""}${vPct}%` : null} />
+              line={vPct == null ? "" : `Last 12 months vs. the 12 before (${vPct > 0 ? "+" : ""}${vPct}%).`} />
         <Tile q="Most common crime" color={C.propertyText} value={<span style={{ fontSize: 24 }}>{topKind ? topKind.plain_type : "…"}</span>}
-              label={topKind ? `${rounded(topKind.n)} a year` : ""} compare={topKind && totalKinds ? `${Math.round((100 * topKind.n) / totalKinds)}% of all crimes` : null} />
-        <Tile q={zip ? "Most violent crime nearby" : "Most violent crime"} color={C.violent}
+              line={topKind && totalKinds ? `About ${rounded(topKind.n)} a year, ${Math.round((100 * topKind.n) / totalKinds)}% of all crimes.` : ""} />
+        <Tile q={zip ? "Area with the most violent crime nearby" : "Area with the most violent crime"} color={C.violent}
               value={<span style={{ fontSize: 20, lineHeight: 1.2, display: "block" }}>{(zip ? mineTop : topViolent)?.name || "…"}</span>}
-              label={(zip ? mineTop : topViolent) ? `${fmt((zip ? mineTop : topViolent).violent)} violent crimes a year` : ""} />
+              line={(zip ? mineTop : topViolent) ? `${fmt((zip ? mineTop : topViolent).violent)} violent crimes a year.` : ""} />
       </div>
 
       <section className="rh-card">
@@ -132,8 +154,8 @@ export default function Dashboard({ givens }) {
         <p className="rh-answer">
           {v && p ? <>{zip ? `Around ${zip}: ` : ""}<b style={{ color: C.violent }}>Violent crime:</b> {v}. <b style={{ color: C.propertyText }}>Property crime:</b> {p}.</> : "Loading…"}
         </p>
-        <SizedChart rows={grid} make={gridSpec} height={260} />
-        <p className="rh-note">Each square is one month. Darker means busier than that crime's usual month. Hover for the count.</p>
+        <SizedChart rows={grid} make={gridSpec} height={330} />
+        <p className="rh-note">Each box shows the crimes reported in one season (3 months). Darker means more than that crime's average season. Hover for details.</p>
       </section>
 
       <section className="rh-card">
@@ -149,7 +171,7 @@ export default function Dashboard({ givens }) {
         </p>
         <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 560px) minmax(260px, 1fr)", gap: 24, alignItems: "start" }}>
           <AreaMap rows={mapRows} light={kind === "violent" ? "#F7EEF4" : "#FAF1F7"} dark={kind === "violent" ? C.violent : "#A9579A"}
-                   picked={picked} height={640} ariaLabel={`Map of Seattle's police areas shaded by ${kind} crime per year`}
+                   picked={picked} height={640} opacity={0.65} ariaLabel={`Map of Seattle's police areas shaded by ${kind} crime per year`}
                    hover={(r) => <><b>{r.name}</b><br />
                      <span style={{ color: C.violent, fontWeight: 600 }}>{fmt(r.violent)} violent</span> and{" "}
                      <span style={{ color: C.propertyText, fontWeight: 600 }}>{rounded(r.property)} property</span> crimes a year.<br />
@@ -172,8 +194,13 @@ export default function Dashboard({ givens }) {
         <p className="rh-answer">
           {topKind && totalKinds ? <><b>{topKind.plain_type}</b> is the most common: {Math.round((100 * topKind.n) / totalKinds)}% of all crimes{zip ? ` around ${zip}` : ""}.</> : "Loading…"}
         </p>
+        <div style={{ display: "flex", gap: 18, flexWrap: "wrap", marginBottom: 8 }}>
+          <span className="rh-key"><span className="rh-swatch" style={{ background: C.violent }} />Violent crime</span>
+          <span className="rh-key"><span className="rh-swatch" style={{ background: C.property }} />Property crime</span>
+          <span className="rh-key"><span className="rh-swatch" style={{ background: "#B8BEC8" }} />Other crime</span>
+        </div>
         <PlotlyBox data={tree} layout={{}} height={440} ariaLabel="Treemap of reported crimes by type" />
-        <p className="rh-note">Box size shows crimes a year. Dark purple: violent. Light purple: property. Gray: other.</p>
+        <p className="rh-note">Each box shows one type of crime, sized by crimes a year. Hover for the share of all crimes.</p>
       </section>
 
       <section className="rh-card rh-about">
@@ -183,7 +210,7 @@ export default function Dashboard({ givens }) {
           <li>These are crimes reported to the Seattle Police Department{dates ? `, ${fmtMonth(dates.crime_first_month)} – ${fmtMonth(dates.crime_last_month)}` : ""}. Not every crime is reported.</li>
           <li>"Violent" and "property" follow the police department's categories. Simple assault, threats, drugs and fraud are "other".</li>
           <li><b>The Seattle average</b> is the average of the 51 land beats. Busy beats (downtown, nightlife) have more reports than their number of residents suggests.</li>
-          <li>The month grid compares each type of crime with its own usual month, so small and big types fit in one picture. Very rare types are left out.</li>
+          <li>The season grid shows crimes reported each season (Winter = Dec–Feb). Color compares each box with that crime's average season, so small and big types fit in one picture. Very rare types are left out.</li>
           <li>Crime types use the police department's detailed descriptions, in plain words. Records marked "not reportable" (a record-keeping label) are left out of the type chart.</li>
           <li>The police hide the exact location of about a third of violent crimes, but every report has a beat, so none are left out of the map.</li>
           <li>Source: Seattle Open Data (SPD Crime Data) and City of Seattle GIS (police beats, Neighborhood Map Atlas).</li>

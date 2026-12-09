@@ -8,6 +8,8 @@ Usage:
 - crime: offenses from the first day of the month 36 months before the current month, so the
   build can keep exactly 36 complete months.
 - beats: SPD beat polygons (City of Seattle GIS) as GeoJSON in WGS84.
+- rents: Census ACS median gross rent (B25064) for every geography.
+- population: Census 2020 blocks for Washington with population (TIGER/Line).
 
 Set SOCRATA_APP_TOKEN in the environment to use an app token (optional).
 """
@@ -56,7 +58,17 @@ JOBS = {
         where=f"offense_date >= '{crime_since}T00:00:00'", order="offense_id"),
 }
 
-wanted = sys.argv[1:] or [*JOBS, "beats"]
+# Census ACS 5-year median gross rent (table B25064), all geographies, from census.gov's table-based
+# summary files (no API key needed). Newest release that census.gov serves to scripts.
+ACS_YEAR = 2024  # 2020-2024 5-year estimates
+ACS_URL = (f"https://www2.census.gov/programs-surveys/acs/summary_file/{ACS_YEAR}/table-based-SF/data/5YRData/"
+           f"acsdt5y{ACS_YEAR}-b25064.dat")
+
+# Census 2020 population by block (TIGER/Line 2020 blocks for Washington, field POP20, with each
+# block's inside point INTPTLAT20/INTPTLON20). Official 2020 count; no API key needed. About 200 MB.
+POP_URL = "https://www2.census.gov/geo/tiger/TIGER2020/TABBLOCK20/tl_2020_53_tabblock20.zip"
+
+wanted = sys.argv[1:] or [*JOBS, "beats", "rents", "population"]
 for name in wanted:
     t0 = time.time()
     print(f"{name} ...")
@@ -71,7 +83,27 @@ for name in wanted:
             print(f"  {fname}: {len(r.json()['features'])} shapes, {path.stat().st_size/1e6:.1f} MB")
         print()
         continue
-    df = fetch_all(DATASETS[name], **JOBS[name])
+    if name == "rents":
+        r = requests.get(ACS_URL, timeout=300)
+        r.raise_for_status()
+        if not r.text.startswith("GEO_ID|B25064_E001"):
+            raise RuntimeError("ACS rent file: unexpected content (download refused?)")
+        path = OUT / f"acsdt5y{ACS_YEAR}-b25064.dat"
+        path.write_bytes(r.content)
+        print(f"  -> {path.name}, {path.stat().st_size/1e6:.1f} MB\n")
+        continue
+    if name == "population":
+        path = OUT / "tl_2020_53_tabblock20.zip"
+        with requests.get(POP_URL, timeout=600, stream=True) as r:
+            r.raise_for_status()
+            with open(path, "wb") as f:
+                for chunk in r.iter_content(1 << 20):
+                    f.write(chunk)
+        if path.read_bytes()[:2] != b"PK":
+            raise RuntimeError("Census block file: not a zip (download refused?)")
+        print(f"  -> {path.name}, {path.stat().st_size/1e6:.1f} MB, {time.time()-t0:.0f}s\n")
+        continue
+    df =fetch_all(DATASETS[name], **JOBS[name])
     if df.empty:
         raise RuntimeError(f"{name}: 0 rows returned")
     path = OUT / f"{name}.parquet"

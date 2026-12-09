@@ -28,6 +28,14 @@ source: build_info is build_info_table include {
     housing_newest_record
     #" Newest rental registration in the data.
     rentals_newest_registration
+    #" Seattle city's median gross rent (Census ACS 5-year, table B25064), dollars a month.
+    seattle_median_rent
+    #" Margin of error of seattle_median_rent (90%), dollars.
+    seattle_rent_moe
+    #" Years the rent estimates cover, e.g. '2020–2024' (ACS 5-year).
+    rent_years
+    #" Census 2020 population of Seattle's police beats (blocks by inside point; about 2% above the city count).
+    seattle_population_2020
 }
 
 // ── beats ──────────────────────────────────────────────────────────────────────────────────
@@ -51,6 +59,8 @@ source: beats is beats_table include {
     shape_geojson
     #" Plain name: the neighborhood(s) the beat covers (Neighborhood Map Atlas), e.g. 'Downtown / International District'. 'Water' for water beats. Show this, never the beat code.
     area_name
+    #" Census 2020 population (blocks whose inside point is in the beat).
+    population_2020
 } extend {
   primary_key: beat
 
@@ -207,6 +217,11 @@ source: rentals is rentals_table include {
     # drill { to=[building] }
     #" The building (normalized street address). Click it in a table to open the building's page.
     building is building_id
+    #" Building size group, from the building's total rental homes: Houses (1 home), Small buildings (2–19 homes) or Large buildings (20+ homes). Used by the size filter.
+    building_size is
+      pick 'Houses (1 home)' when coalesce(building_units, 1) <= 1
+      pick 'Small buildings (2–19 homes)' when building_units <= 19
+      else 'Large buildings (20+ homes)'
     #" True when at least one confirmed violation, in any year, is matched to this rental.
     has_violation is violations_all > 0
     #" True when at least one confirmed violation from the last 3 years is matched to this rental.
@@ -351,4 +366,45 @@ source: crime_types is crime_types_table include {
     type_count is offenses.sum()
     #" Reported crimes per year.
     type_per_year is offenses.sum() * 12 / max(info.crime_months)
+}
+
+// ── rents ──────────────────────────────────────────────────────────────────────────────────
+#" Median gross rent by ZIP code (Census ACS 5-year estimates, table B25064, by ZCTA): what renters pay a month, including utilities.
+#(agent) An average of the 5 survey years (see build_info.rent_years), in that last year's dollars, for all renters (not only people who just moved). ZCTAs closely match ZIP codes.
+source: rents is rents_table include {
+  public:
+    #" 5-digit ZIP code (Census ZCTA).
+    zip
+    #" Median gross rent: half of renters pay more, half less, including utilities. Dollars a month.
+    median_rent
+    #" Margin of error (90%), dollars. Large for small ZIP codes.
+    rent_moe
+} extend {
+  primary_key: zip
+}
+
+// ── zip_crime ──────────────────────────────────────────────────────────────────────────────
+#" Crime around each ZIP code, for the ZIP ratings: the police beats that hold the ZIP's rentals (the
+#" same beats as the ZIP filter), counted two ways. Built by scripts/build_data.py.
+#(agent) Population is the Census 2020 count (blocks assigned to the beat holding their inside point), for whole beats, not only the ZIP's part.
+source: zip_crime is zip_crime_table include {
+  public:
+    #" 5-digit ZIP code.
+    zip
+    #" Registered rental homes in the ZIP. Ratings need 500 or more.
+    rental_homes
+    #" Number of police beats that hold the ZIP's rentals.
+    areas
+    #" Census 2020 population of those beats.
+    population
+    #" Violent crimes a year in the average one of those beats.
+    violent_per_area
+    #" Property crimes a year in the average one of those beats.
+    property_per_area
+    #" Violent crimes a year per 1,000 residents of those beats.
+    violent_per_1000
+    #" Property crimes a year per 1,000 residents of those beats.
+    property_per_1000
+} extend {
+  primary_key: zip
 }

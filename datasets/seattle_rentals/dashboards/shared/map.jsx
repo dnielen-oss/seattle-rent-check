@@ -27,6 +27,7 @@ export function SafeMap({ traces, view, height, viewKey, onHover, ariaLabel }) {
   const ref = useRef(null);
   const queue = useRef(Promise.resolve());
   const created = useRef(false);
+  const lastKey = useRef(null);
   const hover = useRef(onHover);
   hover.current = onHover;
   // Plotly's map hover events don't carry the mouse position, so track it here.
@@ -45,7 +46,7 @@ export function SafeMap({ traces, view, height, viewKey, onHover, ariaLabel }) {
       margin: { l: 0, r: 0, t: 0, b: 0 },
       paper_bgcolor: "rgba(0,0,0,0)",
       showlegend: false,
-      map: { style: "carto-positron", ...view },
+      map: { style: "carto-voyager", ...view },
       uirevision: viewKey, // keep the visitor's pan/zoom until the selection changes
     };
     const config = { responsive: true, displaylogo: false, scrollZoom: false, modeBarButtonsToRemove: ["toImage", "select2d", "lasso2d"] };
@@ -72,6 +73,12 @@ export function SafeMap({ traces, view, height, viewKey, onHover, ariaLabel }) {
       }
       await styleReady(el);
       await Plotly.react(el, data, layout, config);
+      // A new selection (e.g. a ZIP picked or cleared) always moves the map to the new view,
+      // even if the visitor had panned or zoomed before.
+      if (lastKey.current !== viewKey) {
+        lastKey.current = viewKey;
+        await Plotly.relayout(el, { "map.center": view.center, "map.zoom": view.zoom });
+      }
       setFailed(false);
     }).catch((err) => {
       console.error("[map]", err);
@@ -134,7 +141,8 @@ export function gradient(light, dark) {
 // rows: [{ id, shape (GeoJSON text), value (number or null), ...anything the hover card needs }].
 // Rows with value == null are drawn gray (e.g. "too few rentals"); picked ids get an amber outline.
 // hover(row) returns the card's content. The map opens on Seattle, taller than wide.
-export function AreaMap({ rows, light, dark, zmax, picked = [], hover, height = 640, width = 560, ariaLabel, opacity = 0.75 }) {
+// zmin/colorscale: optional, e.g. rent (starts near the lowest rent, straight color steps).
+export function AreaMap({ rows, light, dark, zmax, zmin = 0, colorscale, picked = [], hover, height = 640, width = 560, ariaLabel, opacity = 0.75 }) {
   const [hov, setHov] = React.useState(null);
   const geo = React.useMemo(() => ({
     type: "FeatureCollection",
@@ -147,10 +155,10 @@ export function AreaMap({ rows, light, dark, zmax, picked = [], hover, height = 
     { name: "none", geojson: geo, locations: noValue.map((r) => r.id), z: noValue.map(() => 0),
       colorscale: [[0, "#E5E7EB"], [1, "#E5E7EB"]], marker: { opacity: 0.8, line: { width: 0.8, color: "#ffffff" } }, hoverinfo: "none" },
     { name: "areas", geojson: geo, locations: withValue.map((r) => r.id), z: withValue.map((r) => Number(r.value)),
-      zmin: 0, zmax: max, colorscale: scale(light, dark), marker: { opacity, line: { width: 0.8, color: "#ffffff" } }, hoverinfo: "none" },
+      zmin, zmax: max, colorscale: colorscale || scale(light, dark), marker: { opacity, line: { width: 0.8, color: "#ffffff" } }, hoverinfo: "none" },
     { name: "picked", geojson: geo, locations: [...pickedSet], z: [...pickedSet].map(() => 0),
       colorscale: [[0, "rgba(0,0,0,0)"], [1, "rgba(0,0,0,0)"]], marker: { line: { width: 3.5, color: "#E69F00" } }, hoverinfo: "skip" },
-  ], [geo, rows, light, dark, max, picked.join("|")]);
+  ], [geo, rows, light, dark, max, zmin, colorscale, picked.join("|")]);
   const view = React.useMemo(() => fitBounds(SEATTLE_BOUNDS, width, height), [width, height]);
   const row = hov ? rows.find((r) => r.id === hov.id) : null;
   const flip = hov && hov.pos && hov.pos.x > hov.pos.w - 280;
@@ -168,10 +176,10 @@ export function AreaMap({ rows, light, dark, zmax, picked = [], hover, height = 
 }
 
 // A gradient legend under a map: light -> dark, with the end labels.
-export function Legend({ light, dark, left, right, width = 260 }) {
+export function Legend({ light, dark, left, right, width = 260, background }) {
   return (
     <div style={{ marginTop: 8 }}>
-      <div style={{ height: 12, width, borderRadius: 3, background: gradient(light, dark) }} />
+      <div style={{ height: 12, width, borderRadius: 3, background: background || gradient(light, dark) }} />
       <div style={{ display: "flex", justifyContent: "space-between", width, fontSize: 12, color: "#4B5563" }}>
         <span>{left}</span><span>{right}</span>
       </div>

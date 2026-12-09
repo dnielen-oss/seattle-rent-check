@@ -14,6 +14,9 @@ given:
   // Set by the building search box as you type (a "contains" filter on the address).
   # label="Search for a building"
   BUILDING_SEARCH :: filter<string> is f''
+  // Building size group (rentals.building_size), set by the size filter on the pages.
+  # label="Building size"
+  SIZE :: filter<string> is f''
 
 #" ZIP codes in numeric order (98101, 98102, ...), so they're easy to find in the menu.
 query: zip_suggest is rentals -> {
