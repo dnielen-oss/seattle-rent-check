@@ -7,6 +7,7 @@
 // Hovering a shape calls onHover(id, {x, y}) with the mouse position inside the map, or onHover(null).
 import React, { useEffect, useRef, useState } from "react";
 import Plotly from "plotly.js-dist-min";
+import { boundsOf } from "./ranked.jsx";
 
 // Resolve when the map's style has loaded (or after 10 s, so a missing basemap can't block forever).
 function styleReady(el) {
@@ -142,7 +143,9 @@ export function gradient(light, dark) {
 // Rows with value == null are drawn gray (e.g. "too few rentals"); picked ids get an amber outline.
 // hover(row) returns the card's content. The map opens on Seattle, taller than wide.
 // zmin/colorscale: optional, e.g. rent (starts near the lowest rent, straight color steps).
-export function AreaMap({ rows, light, dark, zmax, zmin = 0, colorscale, picked = [], hover, height = 640, width = 560, ariaLabel, opacity = 0.75 }) {
+// focus: id hovered in the list next to the map (navy outline). pick: id clicked in that list (amber
+// outline, the map zooms to it and pins its details); "" = all of Seattle. See shared/ranked.jsx.
+export function AreaMap({ rows, light, dark, zmax, zmin = 0, colorscale, picked = [], hover, height = 640, width = 560, ariaLabel, opacity = 0.75, focus = null, pick = "" }) {
   const [hov, setHov] = React.useState(null);
   const geo = React.useMemo(() => ({
     type: "FeatureCollection",
@@ -151,6 +154,8 @@ export function AreaMap({ rows, light, dark, zmax, zmin = 0, colorscale, picked 
   const withValue = rows.filter((r) => r.value != null), noValue = rows.filter((r) => r.value == null);
   const max = zmax || Math.max(1, ...withValue.map((r) => Number(r.value)));
   const pickedSet = new Set(picked);
+  if (pick) pickedSet.add(pick);
+  const focusOn = focus && focus !== pick && rows.some((r) => r.id === focus);
   const traces = React.useMemo(() => [
     { name: "none", geojson: geo, locations: noValue.map((r) => r.id), z: noValue.map(() => 0),
       colorscale: [[0, "#E5E7EB"], [1, "#E5E7EB"]], marker: { opacity: 0.8, line: { width: 0.8, color: "#ffffff" } }, hoverinfo: "none" },
@@ -158,19 +163,24 @@ export function AreaMap({ rows, light, dark, zmax, zmin = 0, colorscale, picked 
       zmin, zmax: max, colorscale: colorscale || scale(light, dark), marker: { opacity, line: { width: 0.8, color: "#ffffff" } }, hoverinfo: "none" },
     { name: "picked", geojson: geo, locations: [...pickedSet], z: [...pickedSet].map(() => 0),
       colorscale: [[0, "rgba(0,0,0,0)"], [1, "rgba(0,0,0,0)"]], marker: { line: { width: 3.5, color: "#E69F00" } }, hoverinfo: "skip" },
-  ], [geo, rows, light, dark, max, zmin, colorscale, picked.join("|")]);
-  const view = React.useMemo(() => fitBounds(SEATTLE_BOUNDS, width, height), [width, height]);
+    ...(focusOn ? [{ name: "focus", geojson: geo, locations: [focus], z: [0],
+      colorscale: [[0, "rgba(11,37,69,0.12)"], [1, "rgba(11,37,69,0.12)"]], marker: { line: { width: 3, color: "#0B2545" } }, hoverinfo: "skip" }] : []),
+  ], [geo, rows, light, dark, max, zmin, colorscale, picked.join("|"), pick, focusOn ? focus : ""]);
+  const pickRow = pick ? rows.find((r) => r.id === pick) : null;
+  const view = React.useMemo(() => (pickRow ? fitBounds(boundsOf(pickRow.shape), width, height, 1.8) : fitBounds(SEATTLE_BOUNDS, width, height)),
+    [width, height, pickRow]);
   const row = hov ? rows.find((r) => r.id === hov.id) : null;
   const flip = hov && hov.pos && hov.pos.x > hov.pos.w - 280;
   return (
     <div style={{ position: "relative" }} onMouseLeave={() => setHov(null)}>
-      <SafeMap traces={traces} view={view} height={height} viewKey="area-map" ariaLabel={ariaLabel}
+      <SafeMap traces={traces} view={view} height={height} viewKey={`area-map-${pickRow ? pick : "all"}`} ariaLabel={ariaLabel}
                onHover={(id, pos) => setHov(id ? { id, pos } : null)} />
       {row && hov.pos ? (
         <div className="rh-hover" style={{ top: Math.min(hov.pos.y + 14, height - 110), ...(flip ? { right: hov.pos.w - hov.pos.x + 14 } : { left: hov.pos.x + 14 }) }}>
           {hover(row)}
         </div>
       ) : null}
+      {pickRow && !row ? <div className="rh-hover rh-pinned">{hover(pickRow)}</div> : null}
     </div>
   );
 }

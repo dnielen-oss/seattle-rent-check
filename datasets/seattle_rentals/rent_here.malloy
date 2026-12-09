@@ -393,10 +393,12 @@ source: zip_crime is zip_crime_table include {
     zip
     #" Registered rental homes in the ZIP. Ratings need 500 or more.
     rental_homes
-    #" Number of police beats that hold the ZIP's rentals.
+    #" Number of police beats counted for the ZIP: at least 5% of its rentals or 10 rentals, whichever is smaller.
     areas
     #" Census 2020 population of those beats.
     population
+    #" How many of those beats are work-and-visit areas: under 6,000 residents and more than twice Seattle's crime per resident.
+    visitor_areas
     #" Violent crimes a year in the average one of those beats.
     violent_per_area
     #" Property crimes a year in the average one of those beats.
@@ -407,4 +409,21 @@ source: zip_crime is zip_crime_table include {
     property_per_1000
 } extend {
   primary_key: zip
+}
+
+// ── zip_beats ──────────────────────────────────────────────────────────────────────────────
+#" Police beats counted for each ZIP code: a beat holding at least 5% of the ZIP's rentals, or 10
+#" rentals if that is fewer. Used for the ZIP filter's crime numbers, ratings and outlines.
+source: zip_beats is zip_beats_table include {
+  public:
+    #" 5-digit ZIP code.
+    zip
+    #" Police beat code (pages show area_name instead).
+    beat
+    #" Registered rentals of this ZIP in this beat.
+    rentals
+    #" Rental homes of this ZIP in this beat.
+    units
+    #" Rental buildings of this ZIP in this beat.
+    buildings
 }

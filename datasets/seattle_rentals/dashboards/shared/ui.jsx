@@ -124,6 +124,17 @@ html, body { background: ${C.bg} !important; color: ${C.text}; margin: 0; }
 .rh-scale span { height: 8px; border-radius: 2px; }
 .rh-scale-ends { display: flex; justify-content: space-between; font-size: 11px; color: ${C.sub}; margin-top: 3px; }
 .rh-rating-line { font-size: 13.5px; margin-top: 8px; }
+.rh-ranked { list-style: none; counter-reset: rk; margin: 4px 0 0; padding: 0; font-size: 14px; }
+.rh-ranked li { counter-increment: rk; border-radius: 6px; margin: 0 0 2px; }
+.rh-ranked li > button:first-child { all: unset; box-sizing: border-box; display: grid; grid-template-columns: 22px 1fr; column-gap: 2px; width: 100%;
+  padding: 4px 6px; border-radius: 6px; cursor: pointer; line-height: 1.4; }
+.rh-ranked li > button:first-child::before { content: counter(rk) "."; color: ${C.sub}; grid-row: span 2; }
+.rh-ranked li:hover > button:first-child, .rh-ranked li > button:first-child:focus-visible { background: #EEF2F8; outline: none; }
+.rh-ranked li.on > button:first-child { background: #FDF3DF; box-shadow: inset 3px 0 0 #E69F00; }
+.rh-ranked-t { font-weight: 700; }
+.rh-ranked-s { color: ${C.sub}; font-size: 13px; grid-column: 2; }
+.rh-ranked-link { all: unset; cursor: pointer; display: inline-block; margin: 2px 0 6px 30px; font-size: 13px; font-weight: 600; color: ${C.navy}; text-decoration: underline; }
+.rh-pinned { top: 12px; left: 12px; pointer-events: none; box-shadow: 0 2px 10px rgba(0,0,0,.18); border-left: 4px solid #E69F00; }
 .rh-rating-note { margin-top: 8px; font-size: 12.5px; line-height: 1.35; color: #5B3A52; background: #F6EEF3; border-radius: 6px; padding: 6px 8px; }
 .rh-how { margin-top: 8px; font-size: 13px; color: ${C.sub}; }
 .rh-how summary { cursor: pointer; color: ${C.navy}; font-weight: 600; }
@@ -237,10 +248,11 @@ const SIZE_OPTIONS = [["", "All"], ["Houses (1 home)", "Houses"], ["Small buildi
 export function FilterBar({ givens, size = false, years = false, extra = null }) {
   const zipG = useGiven("ZIP"), sizeG = useGiven("SIZE");
   const [yearsV, setYears] = useUrlState("years", "3");
+  const [pickV, setPick] = useUrlState("pick", ""); // an item picked in a map's list (shared/ranked.jsx)
   const [searchKey, setSearchKey] = useState(0);
   const sizeNow = SIZE_OPTIONS.find(([v]) => v && String(sizeG.value || "").includes(v.split(" (")[0]));
-  const anySet = !!(zipG.value || sizeG.value || yearsV !== "3");
-  const clear = () => { zipG.set(""); sizeG.set(""); setYears("3"); setSearchKey((k) => k + 1); };
+  const anySet = !!(zipG.value || sizeG.value || yearsV !== "3" || pickV);
+  const clear = () => { zipG.set(""); sizeG.set(""); setYears("3"); setPick(""); setSearchKey((k) => k + 1); };
   return (
     <>
       <div className="rh-filters-title">Filter this page<small>Pick one or more</small></div>

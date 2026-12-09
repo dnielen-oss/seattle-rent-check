@@ -1,8 +1,10 @@
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import { useUrlState } from "@malloyyo/dashboard";
 import { C, PageShell, FilterBar, Switch, FriendlyError, Tile, fmt, rounded, selectedZip, rentIsApprox, rentText } from "./shared/ui.jsx";
 import { useRows, Chart, chartConfig } from "./shared/charts.jsx";
 import { AreaMap, Legend } from "./shared/map.jsx";
+import { RankedList, usePick } from "./shared/ranked.jsx";
+import { mostlyText } from "./shared/problems.jsx";
 
 // Rent layer colors, the same as the main map: light blue to navy in straight steps.
 const RENT_SCALE = [[0, "#DCE6F4"], [0.5, "#6F8DB8"], [1, C.navy]];
@@ -62,6 +64,11 @@ export default function Dashboard({ givens }) {
   const rentsQ = useRows("zip_rents");
   const rentInfo = useRows("rent_dates").rows[0];
   const [layer, setLayer] = useUrlState("maplayer", "homes");
+  const [pick, setPick] = usePick();        // ZIP clicked in the list next to the map
+  const [focus, setFocus] = useState(null); // ZIP hovered in that list
+  // Most common violation type per ZIP (this page has no Violations/Complaints switch).
+  const zipProblems = useRows(years === "3" ? "zip_problems_3y" : "zip_problems_all", givens);
+  const mostly = (z) => mostlyText(zipProblems.rows, z, "violation");
   const where = zip ? `in ${zip}` : "in Seattle";
 
   // Building sizes.
@@ -156,12 +163,13 @@ export default function Dashboard({ givens }) {
         </p>
         <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 560px) minmax(240px, 1fr)", gap: 24, alignItems: "start" }}>
           <AreaMap rows={mapRows} light={layer === "rent" ? "#E8EEF7" : C.rentalLight} dark={layer === "rent" ? C.navy : C.rentalDark}
-                   picked={zip ? [zip] : []} height={640} opacity={layer === "rent" ? 0.72 : 0.65}
+                   picked={zip ? [zip] : []} height={640} opacity={layer === "rent" ? 0.72 : 0.65} pick={pick} focus={focus}
                    zmin={layer === "rent" ? rentLo : 0} colorscale={layer === "rent" ? RENT_SCALE : undefined}
                    ariaLabel={layer === "rent" ? "Map of Seattle ZIP codes shaded by typical rent" : "Map of Seattle ZIP codes shaded by number of rental homes"}
                    hover={(r) => <><b>{r.id}</b><br />
                      {r.rent != null ? <>Typical rent: <b>{rentText(r.rent, r.moe)}</b> a month{r.moe && !r.approx ? ` (± $${fmt(r.moe)})` : ""}<br /></> : null}
-                     {fmt(r.homes)} rental homes in {fmt(r.buildings)} buildings</>} />
+                     {fmt(r.homes)} rental homes in {fmt(r.buildings)} buildings
+                     {mostly(r.id) ? <><br /><span style={{ color: C.sub }}>Violations: {mostly(r.id)}</span></> : null}</>} />
           <div>
             <div className="rh-flabel">{layer === "rent" ? "Typical rent a month" : "Rental homes"}</div>
             {layer === "rent"
@@ -169,12 +177,12 @@ export default function Dashboard({ givens }) {
               : <Legend light={C.rentalLight} dark={C.rentalDark} left="Fewer" right={zr[0] ? rounded(zr[0].homes) : ""} />}
             {zip ? <div style={{ marginTop: 12, fontSize: 13 }}><span className="rh-key"><span className="rh-swatch" style={{ border: `2px solid ${C.picked}` }} />{zip}</span></div> : null}
             <div className="rh-flabel" style={{ marginTop: 20 }}>{layer === "rent" ? "Highest typical rent" : "Most rental homes"}</div>
-            <ol style={{ margin: "4px 0 0", paddingLeft: 20, fontSize: 14, lineHeight: 1.7 }}>
-              {layer === "rent"
-                ? byRent.slice(0, 5).map((r) => <li key={r.id}><b>{r.id}</b> · ${fmt(r.rent)} a month</li>)
-                : zr.slice(0, 5).map((r) => <li key={r.zip}><b>{r.zip}</b> · {rounded(r.homes)} homes</li>)}
-            </ol>
-            <p className="rh-note">{layer === "rent" ? `Rent paid, ${rentInfo ? rentInfo.rent_years : "2020–2024"}. Ranked: ZIPs with 500+ rental homes. Gray: approximate rent (margin over 10%).` : "Hover the map for any ZIP code."}</p>
+            <RankedList label={layer === "rent" ? "ZIP codes with the highest typical rent" : "ZIP codes with the most rental homes"}
+              isZip pick={pick} setPick={setPick} setFocus={setFocus}
+              items={layer === "rent"
+                ? byRent.slice(0, 5).map((r) => ({ id: r.id, title: r.id, sub: `$${fmt(r.rent)} a month${mostly(r.id) ? ` · ${mostly(r.id)}` : ""}` }))
+                : zr.slice(0, 5).map((r) => ({ id: r.zip, title: r.zip, sub: `${rounded(r.homes)} homes${mostly(r.zip) ? ` · ${mostly(r.zip)}` : ""}` }))} />
+            <p className="rh-note">{layer === "rent" ? `Rent paid, ${rentInfo ? rentInfo.rent_years : "2020–2024"}. Ranked: ZIPs with 500+ rental homes. Gray: approximate rent (margin over 10%). "Mostly": most common violation type.` : `"Mostly": most common violation type, ${years === "3" ? "last 3 years" : "since 2003"}. Click a ZIP to zoom to it.`}</p>
           </div>
         </div>
       </section>

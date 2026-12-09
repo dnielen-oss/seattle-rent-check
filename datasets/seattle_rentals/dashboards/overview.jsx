@@ -3,10 +3,11 @@ import { useQuery, useUrlState } from "@malloyyo/dashboard";
 import { Chart } from "./shared/charts.jsx";
 import {
   C, PageShell, FilterBar, FriendlyError, Tile, Swatch, Switch, useGoTo, buildingGivens, buildingHref,
-  fmt, per1000, rounded, rentIsApprox, rentText, inHundred, fmtDay, fmtMonth, titleAddress, plural, selectedZip, average, vsAverage, capital,
+  fmt, fmt1, per1000, rounded, rentIsApprox, rentText, inHundred, fmtDay, fmtMonth, titleAddress, plural, selectedZip, average, vsAverage, capital,
 } from "./shared/ui.jsx";
 import { SafeMap, SEATTLE_BOUNDS, fitBounds, scale, gradient } from "./shared/map.jsx";
-import { ProblemList } from "./shared/problems.jsx";
+import { ProblemList, mostlyText, topType } from "./shared/problems.jsx";
+import { RankedList, usePick, boundsOf } from "./shared/ranked.jsx";
 
 // Main page: "Should I rent here?" (queries in overview.malloy). Written for renters skimming on a
 // phone: short sentences, the point first, details in "About this data" at the bottom.
@@ -112,13 +113,9 @@ function Ratings({ zip, crimeRows, violRows, loading, problems }) {
   const mine = ok.find((r) => r.zip === zip);
   const perRes = CRIME_RATING === "residents";
   const field = (kind) => (perRes ? `${kind}_per_1000` : `${kind}_per_area`);
-  // Workers and visitors: where the areas around a ZIP have few residents, crime per resident runs high.
-  // Flag a ZIP when its per-resident group is 2+ steps above its per-area group for either crime, or its
-  // areas average under 11,000 residents (DECISIONS.md #30).
-  const groupOf = (f, r) => fifth(ok.map((x) => Number(x[f])), Number(r[f]));
-  const inflated = perRes && mine && (
-    ["violent", "property"].some((k) => groupOf(`${k}_per_1000`, mine) - groupOf(`${k}_per_area`, mine) >= 2)
-    || Number(mine.population) / Number(mine.areas) < 11000);
+  // Workers and visitors: a ZIP whose areas include a work-and-visit area (under 6,000 residents, more than
+  // twice Seattle's crime per resident; counted in scripts/build_data.py) gets a note (DECISIONS.md #32).
+  const inflated = perRes && mine && Number(mine.visitor_areas) > 0;
   const visitorNote = inflated ? "Many people work in or visit this area, so crime per resident runs high." : null;
   const crimeCard = (kind, title, color) => {
     const vals = ok.map((r) => Number(r[field(kind)]));
@@ -154,11 +151,15 @@ function Ratings({ zip, crimeRows, violRows, loading, problems }) {
 }
 
 // ── The combined map ─────────────────────────────────────────────────────────────────────────
-function NeighborhoodMap({ givens, zip, zipBeats, beats, water, recent, cityAvg, answer, rents, zipShapes, seattleRent, housingKind, setHousingKind }) {
+function NeighborhoodMap({ givens, zip, zipBeats, beats, water, recent, cityAvg, answer, rents, zipShapes, seattleRent, housingKind, setHousingKind, zipRates, zipProbs, zipHomes }) {
   const [layers, setLayers] = useUrlState("layers", "both");
   const [crimeKind, setCrimeKind] = useUrlState("crime", "violent");
   const cellsQ = useQuery({ query: recent ? "heat_cells_3y" : "heat_cells_all", givens });
   const [hover, setHover] = useState(null);
+  const [pick, setPick] = usePick();        // item clicked in the list next to the map (area or ZIP)
+  const [focus, setFocus] = useState(null); // item hovered in that list
+  const isZipId = (id) => /^\d{5}$/.test(String(id || ""));
+  const fid = (id) => (isZipId(id) ? `zip:${id}` : id); // map feature id
   const cells = cellsQ.rows || [];
   const showRent = layers === "rent";
   const showCrime = layers === "both" || layers === "crime", showHousing = layers === "both" || layers === "housing";
@@ -216,38 +217,81 @@ function NeighborhoodMap({ givens, zip, zipBeats, beats, water, recent, cityAvg,
         zmin: 0, zmax: Math.max(1, hMax), colorscale: housingKind === "violation" ? VIOLATION_SCALE : COMPLAINT_SCALE,
         marker: { opacity: 0.85, line: { width: 0.5, color: "#ffffff" } }, hoverinfo: "none" });
     }
+    if (focus && focus !== pick) t.push({ name: "focus", geojson: geo, locations: [fid(focus)], z: [0],
+      colorscale: [[0, "rgba(11,37,69,0.10)"], [1, "rgba(11,37,69,0.10)"]], marker: { line: { width: 3, color: C.navy } }, hoverinfo: "skip" });
+    if (pick) t.push({ name: "pick", geojson: geo, locations: [fid(pick)], z: [0],
+      colorscale: [[0, "rgba(230,159,0,0.10)"], [1, "rgba(230,159,0,0.10)"]], marker: { line: { width: 4, color: C.picked } }, hoverinfo: "skip" });
     return t;
-  }, [geo, beats, water, cells, shown, picked, showCrime, showHousing, showRent, rentZips, approxZips, cField, hField, cMax, hMax, housingKind, zip]);
+  }, [geo, beats, water, cells, shown, picked, showCrime, showHousing, showRent, rentZips, approxZips, cField, hField, cMax, hMax, housingKind, zip, pick, focus]);
 
   // Open on Seattle's city limits; with a ZIP picked, on that ZIP's housing squares.
+  const pickShape = useMemo(() => {
+    if (!pick) return null;
+    if (isZipId(pick)) { const s = zipShapes.find((x) => x.zip === pick); return s ? s.shape_geojson : null; }
+    const b = beats.find((x) => x.beat === pick); return b ? b.shape : null;
+  }, [pick, zipShapes, beats]);
   const view = useMemo(() => {
+    if (pickShape) return fitBounds(boundsOf(pickShape), MAP_W, MAP_H, 1.8);
     if (zip && cells.length && !showRent) {
       const lats = cells.map((r) => Number(r.lat_cell)), lons = cells.map((r) => Number(r.lon_cell));
       return fitBounds({ lat0: Math.min(...lats), lat1: Math.max(...lats) + CELL_LAT, lon0: Math.min(...lons), lon1: Math.max(...lons) + CELL_LON }, MAP_W, MAP_H, 1.35);
     }
     return fitBounds(SEATTLE_BOUNDS, MAP_W, MAP_H, 0.9); // a bit closer than the city limits
-  }, [zip, cells, showRent]);
+  }, [zip, cells, showRent, pickShape]);
 
   const byBeat = useMemo(() => new Map(beats.map((r) => [r.beat, r])), [beats]);
   const byCell = useMemo(() => new Map(cells.map((r) => [cellKey(r), r])), [cells]);
   const inZip = useMemo(() => new Map(zipBeats.map((b) => [b.beat, b])), [zipBeats]);
   const when = recent ? "last 3 years" : "since 2003";
-  let card = null;
-  if (hover) {
-    const b = byBeat.get(hover.id), c = byCell.get(hover.id), w = water.find((r) => r.beat === hover.id);
-    const rz = String(hover.id).startsWith("zip:") ? rentBy.get(String(hover.id).slice(4)) : null;
-    if (rz) card = <><b>ZIP {rz.zip}</b><br />
-      Typical rent: <span style={{ color: C.navy, fontWeight: 700 }}>{rentText(rz.median_rent, rz.rent_moe)}</span> a month<br />
-      <span style={{ color: C.sub }}>{rentIsApprox(rz.median_rent, rz.rent_moe) ? "Too few renters surveyed for a precise number." : `Give or take $${fmt(rz.rent_moe)}.`} Seattle: ${fmt(seattleRent)}.</span></>;
-    else if (c) card = <><b>This block</b> ({when})<br />
+  // Housing rate per ZIP (ZIPs with 500+ rental homes), for the housing list and ZIP cards.
+  const kWord = housingKind === "complaint" ? "complaint" : "violation";
+  const hColor = housingKind === "complaint" ? C.complaintText : C.violation;
+  const rateBy = useMemo(() => new Map(zipRates.map((r) => {
+    const units = Number(r.unit_count), n = Number(r[`${kWord}_count${recent ? "_3y" : ""}`]);
+    return [r.zip, { units, n, rate: units >= 500 ? (1000 * n) / units : null }];
+  })), [zipRates, kWord, recent]);
+  const zipCard = (z) => {
+    const rz = rentBy.get(z), hr = rateBy.get(z), mostly = mostlyText(zipProbs, z, housingKind);
+    return <><b>ZIP {z}</b><br />
+      {rz ? <>Typical rent: <span style={{ color: C.navy, fontWeight: 700 }}>{rentText(rz.median_rent, rz.rent_moe)}</span> a month<br /></> : null}
+      {hr && hr.rate != null
+        ? <><span style={{ color: hColor, fontWeight: 600 }}>{fmt1(hr.rate)} {kWord}s per 1,000 homes</span>{mostly ? ` · ${mostly}` : ""}<br /></>
+        : <><span style={{ color: C.sub }}>Too few rental homes to compare {kWord}s.</span><br /></>}
+      <span style={{ color: C.sub }}>{capital(when)}. Seattle rent: ${fmt(seattleRent)}.</span></>;
+  };
+  const cardFor = (id) => {
+    if (!id) return null;
+    if (String(id).startsWith("zip:")) return zipCard(String(id).slice(4));
+    const b = byBeat.get(id), c = byCell.get(id), w = water.find((r) => r.beat === id);
+    if (c) return <><b>This block</b> ({when})<br />
       <span style={{ color: C.violation, fontWeight: 600 }}>{plural(c.violation_count, "violation")}</span>,{" "}
       <span style={{ color: C.complaintText, fontWeight: 600 }}>{plural(c.complaint_count, "complaint")}</span></>;
-    else if (b) card = <><b>{b.area_name}</b><br />
+    if (b) return <><b>{b.area_name}</b><br />
       <span style={{ color: C.violent, fontWeight: 600 }}>{fmt(b.violent_per_year)} violent</span> and{" "}
       <span style={{ color: C.propertyText, fontWeight: 600 }}>{rounded(b.property_per_year)} property</span> crimes a year.<br />
       {capital(vsAverage(b[cField], crimeKind === "violent" ? cityAvg : propertyAvg))}.
       {zip && inZip.get(b.beat) ? <><br /><span style={{ color: C.sub }}>Has {plural(inZip.get(b.beat).building_count, "rental building")} in {zip}.</span></> : null}</>;
-    else if (w) card = <><b>Water</b><br />No rentals.</>;
+    if (w) return <><b>Water</b><br />No rentals.</>;
+    return null;
+  };
+  const card = hover ? cardFor(hover.id) : null;
+  const pinned = pick && !card ? cardFor(fid(pick)) : null;
+
+  // The ranked list next to the map, for the layer shown (same behavior as on the other pages).
+  let listLabel = "", listItems = [], listIsZip = false;
+  if (showRent) {
+    listLabel = "Highest typical rent"; listIsZip = true;
+    listItems = rents.filter((r) => !rentIsApprox(r.median_rent, r.rent_moe) && (zipHomes.get(r.zip) || 0) >= 500)
+      .sort((a, b) => b.median_rent - a.median_rent).slice(0, 5)
+      .map((r) => { const m = mostlyText(zipProbs, r.zip, housingKind); return { id: r.zip, title: r.zip, sub: `$${fmt(r.median_rent)} a month${m ? ` · ${kWord}s ${m}` : ""}` }; });
+  } else if (showCrime) {
+    listLabel = `Most ${crimeKind} crime`;
+    listItems = [...beats].sort((a, b) => Number(b[cField]) - Number(a[cField])).slice(0, 5)
+      .map((b) => ({ id: b.beat, title: b.area_name, sub: `${fmt(b[cField])} a year` }));
+  } else {
+    listLabel = `Most ${kWord}s`; listIsZip = true;
+    listItems = [...rateBy.entries()].filter(([, v]) => v.rate != null).sort((a, b) => b[1].rate - a[1].rate).slice(0, 5)
+      .map(([z, v]) => { const m = mostlyText(zipProbs, z, housingKind); return { id: z, title: z, sub: `${fmt1(v.rate)} per 1,000 homes${m ? ` · ${m}` : ""}` }; });
   }
   const flip = hover && hover.pos && hover.pos.x > hover.pos.w - 300;
   const mineRent = zip ? rentBy.get(zip) : null;
@@ -261,12 +305,13 @@ function NeighborhoodMap({ givens, zip, zipBeats, beats, water, recent, cityAvg,
       <p className="rh-answer">{showRent ? rentAnswer : answer}</p>
       <div style={{ display: "grid", gridTemplateColumns: `minmax(0, ${MAP_W}px) minmax(280px, 1fr)`, gap: 20, alignItems: "start" }}>
         <div style={{ position: "relative" }} onMouseLeave={() => setHover(null)}>
-          <SafeMap traces={traces} view={view} height={MAP_H} viewKey={`map-${zip || "all"}-${showRent ? "rent" : "near"}-${cells.length ? "data" : "wait"}`}
+          <SafeMap traces={traces} view={view} height={MAP_H} viewKey={`map-${zip || "all"}-${showRent ? "rent" : "near"}-${pick || "nopick"}-${cells.length ? "data" : "wait"}`}
                    ariaLabel={showRent ? "Map of typical rent by ZIP code" : `Map of ${zip ? `ZIP ${zip}` : "Seattle"}: crime by area, with squares for housing problems`}
                    onHover={(id, pos) => setHover(id ? { id, pos } : null)} />
           {card && hover.pos ? (
             <div className="rh-hover" style={{ top: Math.min(hover.pos.y + 14, MAP_H - 120), ...(flip ? { right: hover.pos.w - hover.pos.x + 14 } : { left: hover.pos.x + 14 }) }}>{card}</div>
           ) : null}
+          {pinned ? <div className="rh-hover rh-pinned">{pinned}</div> : null}
         </div>
         <div style={{ display: "grid", gap: 16 }}>
           <div>
@@ -289,7 +334,7 @@ function NeighborhoodMap({ givens, zip, zipBeats, beats, water, recent, cityAvg,
             <Switch label="Crime" value={crimeKind} onChange={setCrimeKind} options={[["violent", "Violent"], ["property", "Property"]]} />
             <div style={{ height: 12, width: 240, borderRadius: 3, marginTop: 10, background: gradient("#FBF4F8", "#A24F8A"), opacity: 0.8 }} />
             <div style={{ display: "flex", justifyContent: "space-between", width: 240, fontSize: 12, color: C.sub }}>
-              <span>Fewer</span><span>{rounded(cMax)} a year</span>
+              <span>0</span><span>{rounded(cMax)} a year</span>
             </div>
           </div>
           <div style={{ opacity: showHousing ? 1 : 0.45, display: showRent ? "none" : "block" }}>
@@ -304,7 +349,11 @@ function NeighborhoodMap({ givens, zip, zipBeats, beats, water, recent, cityAvg,
             {zip ? <Swatch color="transparent" border={C.picked} label={showRent ? `ZIP ${zip}` : `Areas around ${zip}`} /> : null}
             <Swatch color={C.water} label="Water" />
           </div>
-          <div className="rh-note" style={{ marginTop: 0 }}>Hover for details. Use + and − to zoom.</div>
+          <div>
+            <div className="rh-flabel">{listLabel}</div>
+            <RankedList label={listLabel} items={listItems} isZip={listIsZip} pick={pick} setPick={setPick} setFocus={setFocus} />
+          </div>
+          <div className="rh-note" style={{ marginTop: 0 }}>Click an item to zoom to it. Hover the map for details. Use + and − to zoom.</div>
         </div>
       </div>
     </section>
@@ -439,10 +488,10 @@ function About({ dates }) {
         <li><b>Typical rent</b> is the median gross rent from the Census Bureau's American Community Survey, {dates ? dates.rent_years : "2020–2024"} (5-year estimates): half of renters pay more, half less, including utilities. It covers all renters, not only people who just moved, so new leases usually cost more. ZIP codes use the Census's ZIP code areas (ZCTAs), which closely match ZIP codes.</li>
         <li><b>Crime</b> is crimes reported to the Seattle Police Department, Dec 2023 – Nov 2026, per year. Not every crime is reported. "Violent" and "property" follow the police department's categories; simple assault, drugs and fraud are in neither.</li>
         <li><b>Ratings for a ZIP code</b> rank Seattle's ZIP codes with 500 or more rental homes from lowest to highest and split them into five equal groups: much lower, lower, about average, higher, much higher. ZIP codes with fewer rental homes show "Not enough data". The three ratings are never added into one score.</li>
-        <li><b>Crime ratings</b> use the police areas around the ZIP code. Their crimes a year are divided by the people living there, from the 2020 Census. Downtown has many workers and visitors, so its rate per resident is high. A ZIP code gets a note when its police areas have few residents (under 11,000 on average) or its rating per resident is two or more groups above its rating per police area.</li>
+        <li><b>Crime ratings</b> use the police areas around the ZIP code. Their crimes a year are divided by the people living there, from the 2020 Census. Downtown has many workers and visitors, so its rate per resident is high. A ZIP code gets a note when one of its police areas has fewer than 6,000 residents and more than twice Seattle's crime per resident (downtown, SODO, the Industrial District, Georgetown).</li>
         <li><b>The violations rating</b> uses violations at rentals in the last 3 years, per 1,000 rental homes.</li>
         <li><b>Most common problems here</b> lists a ZIP code's top 3 problem types and compares each type's share with Seattle's. "Other / not described" is left out. ZIP codes with fewer than 10 records in the period show "Too few records to compare."</li>
-        <li><b>Crime is counted in the police department's 51 areas, called beats.</b> "Nearby" means the beat a building is in, or for a ZIP code, every beat with its rentals. Beats don't follow ZIP lines, so a ZIP's area is a bit larger than the ZIP.</li>
+        <li><b>Crime is counted in the police department's 51 areas, called beats.</b> "Nearby" means the beat a building is in, or for a ZIP code, every beat holding at least 5% of its rentals (or 10 rentals, if that is fewer). Beats don't follow ZIP lines, so a ZIP's area is a bit larger than the ZIP.</li>
         <li><b>Why areas, not dots?</b> The police hide the exact location of about a third of violent crimes, but every report has a beat. Counting by beat leaves none out.</li>
         <li><b>The Seattle average</b> is the average of the 51 land beats. Water beats (harbor patrol) are gray on the map and left out.</li>
         <li><b>Problem types</b> (heat, mold, pests…) are guessed from keywords. Complaint texts aren't shown because they can contain names. Each record links to the city's page.</li>
@@ -494,7 +543,8 @@ export default function Dashboard({ givens }) {
     if (zip) {
       const v = recent ? h.violation_count_3y : h.violation_count;
       answer = <>Areas around {zip}: <b style={{ color: C.violent }}>{crime ? fmt(crime.violent_per_year) : "…"} violent crimes</b> a year.{" "}
-        {zip} had <b style={{ color: C.violation }}>{plural(v, "violation")}</b> {recent ? "in the last 3 years" : "since 2003"}.{rent != null ? <> Typical rent: <b style={{ color: C.navy }}>{rentText(rent, zipRent && zipRent.rent_moe)}</b> a month.</> : null}</>;
+        {zip} had <b style={{ color: C.violation }}>{plural(v, "violation")}</b> {recent ? "in the last 3 years" : "since 2003"}.{topType(zipProbQ.rows, zip, housingKind) ? <> Most common: <b>{topType(zipProbQ.rows, zip, housingKind)}</b>.</> : null}
+        {rent != null ? <> Typical rent: <b style={{ color: C.navy }}>{rentText(rent, zipRent && zipRent.rent_moe)}</b> a month.</> : null}</>;
     } else {
       const zips = (byZipQ.rows || []).slice(0, 2).map((r) => r.zip);
       answer = <>Violent crime is highest downtown.{zips.length === 2 ? <> Violations are most common in <b style={{ color: C.violation }}>{zips[0]} and {zips[1]}</b>.</> : null}</>;
@@ -522,7 +572,9 @@ export default function Dashboard({ givens }) {
                                              loading={zipProbQ.loading || !(zipProbQ.rows || []).length} />} /> : null}
       <NeighborhoodMap givens={givens} zip={zip} zipBeats={zipBeats} beats={beats} water={water} recent={recent}
                        cityAvg={cityAvg} answer={answer} rents={rentAllQ.rows || []} zipShapes={zipShapesQ.rows || []}
-                       seattleRent={seattleRent} housingKind={housingKind} setHousingKind={setHousingKind} />
+                       seattleRent={seattleRent} housingKind={housingKind} setHousingKind={setHousingKind}
+                       zipRates={zipViolQ.rows || []} zipProbs={zipProbQ.rows || []}
+                       zipHomes={new Map((zipCrimeQ.rows || []).map((r) => [r.zip, Number(r.rental_homes)]))} />
       <Buildings givens={givens} zip={zip} recent={recent} />
       <CrimeTrend givens={givens} zip={zip} />
       <About dates={dates} />

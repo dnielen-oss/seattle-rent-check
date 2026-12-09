@@ -1,8 +1,9 @@
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import { useUrlState } from "@malloyyo/dashboard";
 import { C, PageShell, FilterBar, Switch, FriendlyError, Tile, fmt, rounded, fmtMonth, selectedZip, average, vsAverage, capital, plural } from "./shared/ui.jsx";
 import { useRows, SizedChart, PlotlyBox, chartConfig, trendWords } from "./shared/charts.jsx";
 import { AreaMap, Legend } from "./shared/map.jsx";
+import { RankedList, usePick } from "./shared/ranked.jsx";
 
 // Explore: Crime (queries in crime.malloy). Areas are police beats, always shown by neighborhood
 // name. "Seattle average" = the average of the 51 land areas (DECISIONS.md #22).
@@ -52,6 +53,8 @@ const gridSpec = (width) => ({
 export default function Dashboard({ givens }) {
   const zip = selectedZip(givens);
   const [kind, setKind] = useUrlState("crime", "violent");
+  const [pick, setPick] = usePick();        // area clicked in the list next to the map
+  const [focus, setFocus] = useState(null); // area hovered in that list
   const trend = useRows("crime_trend", givens);
   const cards = useRows("crime_cards", givens);
   const areas = useRows("areas_map");
@@ -171,20 +174,19 @@ export default function Dashboard({ givens }) {
         </p>
         <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 560px) minmax(260px, 1fr)", gap: 24, alignItems: "start" }}>
           <AreaMap rows={mapRows} light={kind === "violent" ? "#F7EEF4" : "#FAF1F7"} dark={kind === "violent" ? C.violent : "#A9579A"}
-                   picked={picked} height={640} opacity={0.65} ariaLabel={`Map of Seattle's police areas shaded by ${kind} crime per year`}
+                   picked={picked} height={640} opacity={0.65} pick={pick} focus={focus} ariaLabel={`Map of Seattle's police areas shaded by ${kind} crime per year`}
                    hover={(r) => <><b>{r.name}</b><br />
                      <span style={{ color: C.violent, fontWeight: 600 }}>{fmt(r.violent)} violent</span> and{" "}
                      <span style={{ color: C.propertyText, fontWeight: 600 }}>{rounded(r.property)} property</span> crimes a year.<br />
                      {capital(vsAverage(r.value, avg))} for {kind} crime.</>} />
           <div>
             <div className="rh-flabel">{capital(kind)} crimes a year</div>
-            <Legend light={kind === "violent" ? "#F7EEF4" : "#FAF1F7"} dark={kind === "violent" ? C.violent : "#A9579A"} left="Fewer" right={ranked.length ? rounded(ranked[0].value) : ""} />
+            <Legend light={kind === "violent" ? "#F7EEF4" : "#FAF1F7"} dark={kind === "violent" ? C.violent : "#A9579A"} left="0" right={ranked.length ? rounded(ranked[0].value) : ""} />
             {zip ? <div style={{ marginTop: 12, fontSize: 13 }}><span className="rh-key"><span className="rh-swatch" style={{ border: `2px solid ${C.picked}` }} />Areas around {zip}</span></div> : null}
             <div className="rh-flabel" style={{ marginTop: 20 }}>Most {kind} crime</div>
-            <ol style={{ margin: "4px 0 0", paddingLeft: 20, fontSize: 14, lineHeight: 1.55 }}>
-              {ranked.slice(0, 5).map((r) => <li key={r.id} style={{ marginBottom: 4 }}><b>{r.name}</b><br /><span style={{ color: C.sub }}>{fmt(r.value)} a year</span></li>)}
-            </ol>
-            <p className="rh-note">Seattle average: {fmt(avg)} a year. Hover the map for any area.</p>
+            <RankedList label={`Areas with the most ${kind} crime`} pick={pick} setPick={setPick} setFocus={setFocus}
+              items={ranked.slice(0, 5).map((r) => ({ id: r.id, title: r.name, sub: `${fmt(r.value)} a year` }))} />
+            <p className="rh-note">Seattle average: {fmt(avg)} a year. Click an area to zoom to it; hover the map for any area.</p>
           </div>
         </div>
       </section>
@@ -206,7 +208,7 @@ export default function Dashboard({ givens }) {
       <section className="rh-card rh-about">
         <h3>About this data</h3>
         <ul>
-          <li><b>Areas are police beats named by their main neighborhood.</b> The police count crime in 51 land beats. Each is named after the neighborhood(s) it covers most, from the city's Neighborhood Map Atlas. For a ZIP code, "around" means every beat with its rentals.</li>
+          <li><b>Areas are police beats named by their main neighborhood.</b> The police count crime in 51 land beats. Each is named after the neighborhood(s) it covers most, from the city's Neighborhood Map Atlas. For a ZIP code, "around" means every beat holding at least 5% of its rentals (or 10 rentals, if that is fewer).</li>
           <li>These are crimes reported to the Seattle Police Department{dates ? `, ${fmtMonth(dates.crime_first_month)} – ${fmtMonth(dates.crime_last_month)}` : ""}. Not every crime is reported.</li>
           <li>"Violent" and "property" follow the police department's categories. Simple assault, threats, drugs and fraud are "other".</li>
           <li><b>The Seattle average</b> is the average of the 51 land beats. Busy beats (downtown, nightlife) have more reports than their number of residents suggests.</li>

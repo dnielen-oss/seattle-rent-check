@@ -628,3 +628,27 @@ and the "Highest typical rent" list, so they can't drive a comparison. Today tha
 (±15%, 10 rental homes), 98178 (±10.9%), 98136 (±10.7%, West Seattle, 1,793 rental homes) and 98134
 (±10.2%). Before, 98164 and 98134 set the top and bottom of the rent colors. The color scale now runs from
 $1,465 to $2,483. There is no rent rating; rent never feeds the three ZIP ratings.
+
+## 32. Clickable map lists, top problem per ZIP, 5% rule for a ZIP's police areas
+
+- **Clickable lists** next to every map (main, Housing, Crime, Rentals), built once in `shared/ranked.jsx`.
+  Hovering an item outlines it on the map in navy. Clicking it outlines it in amber, zooms to it and pins
+  its details. ZIP items get a "Filter page to this ZIP" link. Clicking again or "Clear filters" goes back
+  to all of Seattle; the pick is kept in the page address (`pick`). The main map's list follows its layer:
+  areas for crime, ZIPs for housing problems and rent.
+- **Most common problem per ZIP** ("mostly Mold, leaks & moisture") in ZIP lists, ZIP hovers and the
+  selected-ZIP sentences. It follows the Violations/Complaints switch; the Rentals page has none, so it
+  uses violations. Fewer than 10 records: "too few to say".
+- **One decimal** for "per 1,000 homes" in lists and sentences. The crime legends show 0 to the maximum.
+- **A police area counts for a ZIP** only if it holds at least 5% of the ZIP's rentals, or 10 rentals if
+  that is fewer (121 → 103 links). Rating groups that changed: 98102 property Higher → Much higher;
+  98105 property Lower → About average; 98106 property Much lower → About average; 98107 violent Much
+  lower → Lower; 98108 property Higher → About average; 98115 property About average → Lower; 98119
+  violent Lower → About average, property About average → Higher; 98122 violent Higher → Much higher;
+  98126 violent About average → Lower; 98133 property Lower → Much lower; 98136 violent Lower → Much
+  lower; 98144 violent and property Much higher → Higher (it no longer includes Downtown / ID).
+- **Workers-and-visitors note, new rule**: a ZIP gets it when one of its areas has fewer than 6,000
+  residents and more than twice Seattle's crime per resident (`zip_crime.visitor_areas`). Today: 98101,
+  98104, 98121, 98108. The #30 rule would have dropped 98121 after the 5% rule.
+- **Checked** in DuckDB: 98199 16 violations / 2,730 homes = 5.9; 98102 mostly heat (16 vs 14 mold).
+  No console errors on any page.

@@ -66,11 +66,12 @@ query: water_beats is beats -> {
   group_by: beat, shape is shape_geojson
 }
 
-// The beats that contain the selected ZIP's rentals (no ZIP picked: every beat with rentals).
-query: zip_beats_selected is sel_rentals -> {
-  where: beat is not null
+// The beats counted for the selected ZIP: at least 5% of its rentals or 10 rentals (zip_beats, built by
+// scripts/build_data.py). The same beats the ZIP filter uses for crime.
+query: zip_beats_selected is zip_beats -> {
+  where: zip ~ $ZIP
   group_by: beat
-  aggregate: building_count
+  aggregate: building_count is buildings.sum()
   order_by: building_count desc
 }
 
@@ -146,13 +147,13 @@ query: top_buildings_all is sel_rentals -> {
 // ── ZIP ratings (shown when a ZIP is picked) ─────────────────────────────────────────────────
 // Crime around every ZIP, both ways (the page ranks ZIPs with 500+ rental homes into fifths).
 query: zip_crime_all is zip_crime -> {
-  group_by: zip, rental_homes, areas, population, violent_per_area, property_per_area, violent_per_1000, property_per_1000
+  group_by: zip, rental_homes, areas, population, visitor_areas, violent_per_area, property_per_area, violent_per_1000, property_per_1000
 }
 // Violations in the last 3 years and rental homes in every ZIP, with the building size filter (not the ZIP filter).
 query: zip_violation_rates is rentals -> {
   where: building_size ~ $SIZE, zip is not null
   group_by: zip
-  aggregate: unit_count, violation_count_3y
+  aggregate: unit_count, violation_count_3y, complaint_count_3y, violation_count, complaint_count
 }
 
 // ── Rent layer of the map ────────────────────────────────────────────────────────────────────

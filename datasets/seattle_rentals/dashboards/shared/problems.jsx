@@ -79,3 +79,15 @@ export function ProblemList({ rows, zip, kind, when, loading }) {
     </div>
   );
 }
+
+// The one most common type for a ZIP, for lists and hovers: "mostly Pests", or "too few to say"
+// when the ZIP has fewer than 10 records of that kind in the period. null while rows are loading.
+export function topType(rows, zip, kind) {
+  if (!rows || !rows.length) return null;
+  const { top } = topProblems(rows, zip, kind, 1);
+  return top && top.length ? top[0].problem : "";
+}
+export function mostlyText(rows, zip, kind) {
+  const t = topType(rows, zip, kind);
+  return t == null ? "" : t ? `mostly ${t}` : "too few to say";
+}

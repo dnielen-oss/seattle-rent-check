@@ -305,9 +305,16 @@ SELECT row_number() OVER (ORDER BY beat, crime_type, plain_type)::INT AS type_ro
   SELECT beat, crime_type, plain_type, sum(offenses)::INT AS offenses FROM types_df GROUP BY ALL)""")
 con.sql("""
 CREATE TABLE zip_beats AS
-SELECT zip, beat, count(*)::INT rentals, sum(units)::INT units
-FROM rentals WHERE zip IS NOT NULL AND beat IS NOT NULL
-GROUP BY ALL ORDER BY ALL""")
+-- A beat counts for a ZIP only if it holds at least 5% of the ZIP's rentals or 10 rentals, whichever is
+-- smaller (DECISIONS.md #32). Stray rentals (a ZIP typo, a building on the line) no longer pull in a beat.
+WITH zb AS (SELECT zip, beat, count(*)::INT AS rentals, sum(units)::INT AS units,
+                   count(DISTINCT building_id)::INT AS buildings
+            FROM rentals WHERE zip IS NOT NULL AND beat IS NOT NULL GROUP BY ALL),
+     zt AS (SELECT zip, count(*) AS n FROM rentals WHERE zip IS NOT NULL GROUP BY 1)
+SELECT zb.zip, zb.beat, zb.rentals, zb.units, zb.buildings
+FROM zb JOIN zt USING (zip)
+WHERE zb.rentals >= least(0.05 * zt.n, 10)
+ORDER BY ALL""")
 
 # Rent: Census ACS 2020-2024 5-year median gross rent (B25064) by ZCTA, plus Seattle city.
 ACS_FILE = RAW / "acsdt5y2024-b25064.dat"
@@ -341,13 +348,20 @@ WITH bc AS (
                sum(offenses) FILTER (WHERE crime_type = 'Property') * 12.0 / count(DISTINCT offense_month) AS p
   FROM crime GROUP BY 1),
 zb AS (SELECT zip, beat FROM zip_beats),
-homes AS (SELECT zip, sum(units)::INT AS rental_homes FROM zip_beats GROUP BY 1)
+homes AS (SELECT zip, sum(units)::INT AS rental_homes FROM rentals WHERE zip IS NOT NULL GROUP BY 1),
+-- Work-and-visit areas: fewer than 6,000 residents and more than twice Seattle's crime per resident
+-- (downtown, SODO, the Industrial District, Georgetown). A ZIP with one gets the "workers and visitors"
+-- note on its crime ratings (DECISIONS.md #32).
+city AS (SELECT sum(bc.v + bc.p) / sum(bp.population) AS rate FROM bc JOIN beat_pop bp USING (beat)),
+busy AS (SELECT bc.beat FROM bc JOIN beat_pop bp USING (beat), city
+         WHERE bp.population < 6000 AND (bc.v + bc.p) / bp.population > 2 * city.rate)
 SELECT zb.zip, any_value(homes.rental_homes) AS rental_homes, count(*)::INT AS areas,
        sum(bp.population)::INT AS population,
+       count(busy.beat)::INT AS visitor_areas,
        round(avg(bc.v), 1) AS violent_per_area, round(avg(bc.p), 1) AS property_per_area,
        round(1000 * sum(bc.v) / sum(bp.population), 2) AS violent_per_1000,
        round(1000 * sum(bc.p) / sum(bp.population), 2) AS property_per_1000
-FROM zb JOIN bc USING (beat) JOIN beat_pop bp USING (beat) JOIN homes USING (zip)
+FROM zb JOIN bc USING (beat) JOIN beat_pop bp USING (beat) JOIN homes USING (zip) LEFT JOIN busy USING (beat)
 GROUP BY zb.zip ORDER BY zb.zip""")
 seattle_pop = con.sql("SELECT sum(population) FROM beat_pop").fetchall()[0][0]
 
@@ -367,7 +381,7 @@ TABLES = {"rentals": "rentals", "housing_records": "housing_records", "rental_re
           "crime": "crime", "crime_types": "crime_types", "beats": "beats", "zips": "zips",
           "zip_beats": "zip_beats", "rents": "rents", "zip_crime": "zip_crime", "build_info": "build_info"}
 MIN_ROWS = {"rentals": 20_000, "housing_records": 30_000, "rental_records": 20_000,
-            "crime": 10_000, "crime_types": 500, "beats": 50, "zips": 25, "zip_beats": 100, "rents": 25, "zip_crime": 25, "build_info": 1}
+            "crime": 10_000, "crime_types": 500, "beats": 50, "zips": 25, "zip_beats": 80, "rents": 25, "zip_crime": 25, "build_info": 1}
 
 print(f"{'file':28s} {'rows':>9s} {'size':>9s}")
 total = 0

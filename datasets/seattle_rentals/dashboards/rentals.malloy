@@ -60,3 +60,16 @@ query: zip_rents is rents -> {
 query: rent_dates is build_info -> {
   group_by: seattle_median_rent, rent_years
 }
+
+// ── Most common problem types per ZIP (map hover, "Most common problems here") ─────────────────
+// Every ZIP (not the ZIP filter), with the building size filter. Types are keyword guesses.
+query: zip_problems_3y is rentals -> {
+  where: zip is not null, building_size ~ $SIZE, matched.record.record_id is not null and matched.record.is_last_3_years
+  group_by: zip, problem is matched.record.problem_type
+  aggregate: violation_count, complaint_count
+}
+query: zip_problems_all is rentals -> {
+  where: zip is not null, building_size ~ $SIZE, matched.record.record_id is not null
+  group_by: zip, problem is matched.record.problem_type
+  aggregate: violation_count, complaint_count
+}

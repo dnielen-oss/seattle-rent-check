@@ -1,9 +1,10 @@
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import { useUrlState } from "@malloyyo/dashboard";
-import { C, PageShell, FilterBar, FriendlyError, Tile, Switch, selectedSize, fmt, fmtDay, per1000, plural, selectedZip, vsAverage, capital } from "./shared/ui.jsx";
+import { C, PageShell, FilterBar, FriendlyError, Tile, Switch, selectedSize, fmt, fmt1, fmtDay, per1000, plural, selectedZip, vsAverage, capital } from "./shared/ui.jsx";
 import { useRows, Chart, SizedChart, chartConfig, changeWords } from "./shared/charts.jsx";
 import { AreaMap, Legend } from "./shared/map.jsx";
-import { ProblemHover } from "./shared/problems.jsx";
+import { ProblemHover, mostlyText, topType } from "./shared/problems.jsx";
+import { RankedList, usePick } from "./shared/ranked.jsx";
 
 // Explore: Housing problems (queries in housing.malloy). Wording rules: DECISIONS.md #21.
 // Cards on top, then: a trend (two panels, one x-axis), a dot plot of problem types, a ZIP map.
@@ -62,6 +63,8 @@ export default function Dashboard({ givens }) {
   const [kind, setKind] = useUrlState("kind", "violation"); // the ZIP map: violations or complaints
   const isV = kind !== "complaint";
   const zipProblems = useRows(recent ? "zip_problems_3y" : "zip_problems_all", givens);
+  const [pick, setPick] = usePick();        // ZIP clicked in the list next to the map
+  const [focus, setFocus] = useState(null); // ZIP hovered in that list
   const shapes = useRows("zip_shapes");
   const openQ = useRows("open_now", givens);
   const dates = useRows("housing_dates").rows[0];
@@ -150,30 +153,33 @@ export default function Dashboard({ givens }) {
         </div>
         <p className="rh-answer">
           {top && cityRate ? (mine && mine.value != null
-            ? <>{zip} has {per1000(mine.value, 1000)} {kWord}s per 1,000 homes, {vsAverage(mine.value, cityRate)}.</>
-            : <><b>{top.id}</b> has the most: {per1000(top.value, 1000)} per 1,000 homes, {vsAverage(top.value, cityRate)}.</>)
+            ? <>{zip} has {fmt1(mine.value)} {kWord}s per 1,000 homes, {vsAverage(mine.value, cityRate)}.{" "}
+                {topType(zipProblems.rows, zip, kind) ? <>Most common: <b>{topType(zipProblems.rows, zip, kind)}</b>.</>
+                  : topType(zipProblems.rows, zip, kind) === "" ? "Too few records to say which problem is most common." : null}</>
+            : <><b>{top.id}</b> has the most: {fmt1(top.value)} per 1,000 homes, {vsAverage(top.value, cityRate)}.</>)
             : "Loading…"}
         </p>
         <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 560px) minmax(240px, 1fr)", gap: 24, alignItems: "start" }}>
-          <AreaMap rows={mapRows} light={kLight} dark={kDark} picked={zip ? [zip] : []} height={640} opacity={0.65}
+          <AreaMap rows={mapRows} light={kLight} dark={kDark} picked={zip ? [zip] : []} height={640} opacity={0.65} pick={pick} focus={focus}
                    ariaLabel={`Map of Seattle ZIP codes shaded by ${kWord}s per 1,000 rental homes`}
                    hover={(r) => r.value != null
-                     ? <><b>{r.id}</b><br /><span style={{ color: kColor, fontWeight: 600 }}>{per1000(r.value, 1000)} {kWord}s per 1,000 homes</span><br />
+                     ? <><b>{r.id}</b><br /><span style={{ color: kColor, fontWeight: 600 }}>{fmt1(r.value)} {kWord}s per 1,000 homes</span>
+                         {mostlyText(zipProblems.rows, r.id, kind) ? <> · {mostlyText(zipProblems.rows, r.id, kind)}</> : null}<br />
                          {plural(r.violations, kWord)}, {fmt(r.homes)} rental homes
                          <div style={{ marginTop: 6 }}><ProblemHover rows={zipProblems.rows} zip={r.id} kind={kind} /></div></>
                      : <><b>{r.id}</b><br />Too few rental homes to compare ({fmt(r.homes)}).</>} />
           <div>
             <div className="rh-flabel">{isV ? "Violations" : "Complaints"} per 1,000 homes</div>
-            <Legend light={kLight} dark={kDark} left="0" right={ranked.length ? per1000(ranked[0].value, 1000) : ""} />
+            <Legend light={kLight} dark={kDark} left="0" right={ranked.length ? fmt1(ranked[0].value) : ""} />
             <div style={{ marginTop: 14, display: "grid", gap: 6, fontSize: 13 }}>
               <span className="rh-key"><span className="rh-swatch" style={{ background: "#E5E7EB" }} />Too few rental homes</span>
               {zip ? <span className="rh-key"><span className="rh-swatch" style={{ border: `2px solid ${C.picked}` }} />{zip}</span> : null}
             </div>
             <div className="rh-flabel" style={{ marginTop: 20 }}>Most {kWord}s</div>
-            <ol style={{ margin: "4px 0 0", paddingLeft: 20, fontSize: 14, lineHeight: 1.7 }}>
-              {ranked.slice(0, 5).map((r) => <li key={r.id}><b>{r.id}</b> · {per1000(r.value, 1000)} per 1,000 homes</li>)}
-            </ol>
-            <p className="rh-note">Seattle: {cityRate ? per1000(cityRate, 1000) : "–"} per 1,000 homes. {when}. Hover for details.</p>
+            <RankedList label={`ZIP codes with the most ${kWord}s`} isZip pick={pick} setPick={setPick} setFocus={setFocus}
+              items={ranked.slice(0, 5).map((r) => ({ id: r.id, title: r.id,
+                sub: <>{fmt1(r.value)} per 1,000 homes{mostlyText(zipProblems.rows, r.id, kind) ? ` · ${mostlyText(zipProblems.rows, r.id, kind)}` : ""}</> }))} />
+            <p className="rh-note">Seattle: {cityRate ? fmt1(cityRate) : "–"} per 1,000 homes. {when}. Click a ZIP to zoom to it.</p>
           </div>
         </div>
       </section>
