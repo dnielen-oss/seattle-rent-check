@@ -93,7 +93,7 @@ html, body { background: ${C.bg} !important; color: ${C.text}; margin: 0; }
 .rh-steps li { display: flex; gap: 12px; align-items: flex-start; font-size: 15px; line-height: 1.4; }
 .rh-steps li::before { counter-increment: step; content: counter(step); flex: none; width: 30px; height: 30px; border-radius: 50%; background: ${C.navy}; color: #fff;
   display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 15px; }
-.rh-words { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 14px; padding-top: 12px; border-top: 1px solid ${C.line}; font-size: 13px; color: ${C.sub}; line-height: 1.4; }
+.rh-words { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; margin-top: 14px; padding-top: 12px; border-top: 1px solid ${C.line}; font-size: 13px; color: ${C.sub}; line-height: 1.4; }
 .rh-words b { color: ${C.text}; display: block; font-size: 13px; }
 .rh-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
 .rh-tile { background: #fff; border: 1px solid ${C.border}; border-radius: 10px; padding: 14px 16px; border-top: 4px solid ${C.border}; }
@@ -218,18 +218,18 @@ export function BuildingSearch({ givens }) {
   const pick = (b) => { setOpen(false); goTo("building", buildingGivens(b)); };
   return (
     <div className="rh-search" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}>
-      <div className="rh-flabel">Find a building</div>
-      <input type="search" value={text} placeholder="Type an address, e.g. 720 N 80th St" aria-label="Find a building by address"
+      <div className="rh-flabel">Search an address</div>
+      <input type="search" value={text} placeholder="e.g. 720 N 80th St" aria-label="Search an address"
              onChange={(e) => { setText(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)}
              onKeyDown={(e) => { if (e.key === "Enter" && rows[0]) pick(rows[0].building); if (e.key === "Escape") setOpen(false); }} />
       {open && ready ? (
         <div className="rh-results" role="listbox">
           {q.loading && !rows.length ? <div className="empty">Searching…</div>
-            : rows.length === 0 ? <div className="empty">No registered rental building matches “{text}”.</div>
+            : rows.length === 0 ? <div className="empty">No rental building found for “{text}”.</div>
             : rows.map((r) => (
               <button key={r.building} role="option" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(r.building)}>
                 <span>{titleAddress(r.building)}</span>
-                <span className="meta">{r.zip_code} · {fmt(r.units)} unit{Number(r.units) === 1 ? "" : "s"}</span>
+                <span className="meta">{r.zip_code} · {fmt(r.units)} home{Number(r.units) === 1 ? "" : "s"}</span>
               </button>
             ))}
         </div>
@@ -251,21 +251,29 @@ export function Switch({ label, value, options, onChange }) {
 
 // ── Friendly errors ──────────────────────────────────────────────────────────────────────────
 // Visitors never see raw error text; the details go to the browser console for me.
-export function FriendlyError({ errors, what = "Some numbers on this page" }) {
+export function FriendlyError({ errors, what = "Some numbers" }) {
   const list = (errors || []).filter(Boolean);
   useEffect(() => { for (const e of list) console.error("[dashboard]", e); }, [list.map(String).join("|")]);
   if (!list.length) return null;
-  return <div className="rh-friendly" role="status">{what} couldn't load. Please reload the page; if it keeps happening, try again later.</div>;
+  return <div className="rh-friendly" role="status">{what} didn't load. Please reload the page.</div>;
 }
 
 // ── Formats ──────────────────────────────────────────────────────────────────────────────────
 export const fmt = (n) => (n == null || Number.isNaN(Number(n)) ? "–" : Math.round(Number(n)).toLocaleString("en-US"));
 export const fmt1 = (n) => (n == null || Number.isNaN(Number(n)) ? "–" : Number(n).toLocaleString("en-US", { maximumFractionDigits: 1, minimumFractionDigits: 1 }));
-// Per 1,000 units, with one decimal below 10 ("3.4") and none above ("43").
+// Per 1,000 homes (rental units), rounded: one decimal below 1 ("0.4"), whole numbers above ("3", "53").
 export const per1000 = (count, units) => {
   if (!units) return "–";
   const v = (Number(count) * 1000) / Number(units);
-  return v < 10 ? fmt1(v) : fmt(v);
+  return v > 0 && v < 1 ? fmt1(v) : fmt(v);
+};
+// Round a large number for a short label: 202,691 -> "203,000", 37,674 -> "38,000", 4,711 -> "4,700".
+export const rounded = (n) => {
+  const v = Number(n);
+  if (n == null || Number.isNaN(v)) return "–";
+  if (v >= 10000) return fmt(Math.round(v / 1000) * 1000);
+  if (v >= 1000) return fmt(Math.round(v / 100) * 100);
+  return fmt(v);
 };
 // "2 in 100", "less than 1 in 100", "about 1 in 3"
 export function inHundred(part, whole) {
@@ -307,14 +315,28 @@ export const median = (xs) => {
   const m = Math.floor(s.length / 2);
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 };
-// "0.8 times", "about the same as", "2.3 times"
-export function vsTypical(value, typical) {
-  if (value == null || !typical) return "";
-  const r = Number(value) / Number(typical);
-  if (r >= 0.9 && r <= 1.1) return "about the same as a typical beat";
-  if (r < 0.9) return `${r < 0.5 ? "less than half" : `${fmt1(r)} times`} a typical beat`;
-  return `${fmt1(r)} times a typical beat`;
+// The average of a list of numbers ("Seattle average" = the average of the 51 land police areas).
+export const average = (xs) => {
+  const s = xs.map(Number).filter((x) => !Number.isNaN(x));
+  return s.length ? s.reduce((a, b) => a + b, 0) / s.length : null;
+};
+// A value next to the Seattle average, in words: "about half the Seattle average",
+// "about the Seattle average", "about 3 times the Seattle average".
+export function vsAverage(value, avg) {
+  if (value == null || !avg) return "";
+  const r = Number(value) / Number(avg);
+  if (r >= 0.85 && r <= 1.15) return "about the Seattle average";
+  if (r < 0.85) {
+    if (r < 0.15) return "far below the Seattle average";
+    const parts = [[0.25, "a quarter of"], [1 / 3, "a third of"], [0.5, "half"], [2 / 3, "two-thirds of"], [0.75, "three-quarters of"]];
+    const [, words] = parts.reduce((best, p) => (Math.abs(p[0] - r) < Math.abs(best[0] - r) ? p : best));
+    return `about ${words} the Seattle average`;
+  }
+  if (r < 1.35) return "a bit above the Seattle average";
+  if (r < 1.75) return "about 1.5 times the Seattle average";
+  return `about ${Math.round(r)} times the Seattle average`;
 }
+export const capital = (t) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : t);
 
 // ── Small pieces ─────────────────────────────────────────────────────────────────────────────
 // A number tile: the question, the big number, what it means, and a comparison line.

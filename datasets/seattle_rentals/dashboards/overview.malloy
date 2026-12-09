@@ -64,8 +64,8 @@ query: water_beats is beats -> {
 query: zip_beats_selected is sel_rentals -> {
   where: beat is not null
   group_by: beat
-  aggregate: rental_count
-  order_by: rental_count desc
+  aggregate: building_count
+  order_by: building_count desc
 }
 
 // Housing records in squares of about 250 m (0.00225 degrees of latitude x 0.00333 of longitude).

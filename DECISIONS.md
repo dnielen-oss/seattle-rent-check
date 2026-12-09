@@ -333,3 +333,51 @@ query now mentions `$ZIP` in a count that filters nothing (`count() { where: zip
 rows open their buildings. *Not tested in the dev preview:* the in-app browser I test with blocks the
 preview's sandboxed frame, so the custom pages don't show there at all. `useGoTo()` is the same code
 that works in the CFPB dashboard's dev preview.
+
+---
+
+# Wording pass (2026-12-08)
+
+## 21. Write for someone skimming on a phone
+
+**Decision.** Every piece of text on the two pages was rewritten to be short and direct:
+- **Short sentences:** none on the page is longer than 15 words, checked automatically on all of Seattle,
+  ZIP 98103 and a building page.
+- **The point first**, with at most one comparison per number.
+- **Caveats live in "About this data"** at the bottom.
+
+Plain words replace the technical ones:
+
+| On the page | Instead of |
+|---|---|
+| area, "nearby" | police beat |
+| crimes | offenses |
+| homes | rental units |
+| rental buildings, city rental records | registrations, rental inspection program |
+| violation (after "Words to know") | confirmed violation |
+| Seattle average | typical / median beat |
+
+- **"Words to know"** keeps only Complaint ("Someone reported a problem. Not checked yet.") and Violation
+  ("A city inspector checked and found a problem.").
+- **About this data explains beats once**: "Crime is counted in the police department's 51 areas, called
+  beats", and that "nearby" means the beat a building is in.
+- **Why areas, not dots** also moved there from the map.
+- **Big numbers are rounded** in labels ("203,000 homes", "38,000 property crimes"). Per 1,000 homes shows
+  whole numbers ("3 per 1,000 homes").
+- **The building list** shows 20 at a time, without the per-10-units column (it wasn't used for ranking).
+
+**Why.** The people using this are renters, often on a phone, not data people. Shorter text also makes
+the page about 1,300 px shorter (about 3,300 px at laptop width).
+
+## 22. "Seattle average" is a real average now (not the median)
+
+**Decision.** Crime comparisons use the **average of the 51 land beats** (about 103 violent and 740
+property crimes a year), not the median (92 violent). The ratio is put in words: "about half the
+Seattle average", "about three-quarters of the Seattle average", "about 3 times the Seattle average".
+
+**Why.** The page now says "Seattle average", and calling a median an average would be untrue. Using the
+mean keeps the words honest. A few comparisons shifted slightly (720 N 80th St's area: 0.5 times the
+median → "about half" the average; 98103's areas: 0.8 times the median → "about three-quarters" of the average).
+
+**Cost.** A few very busy downtown areas pull the average up, so most areas are "below average". About
+this data says what the average is.

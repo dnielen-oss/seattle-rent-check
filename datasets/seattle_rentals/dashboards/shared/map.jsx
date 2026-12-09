@@ -94,7 +94,7 @@ export function SafeMap({ traces, view, height, viewKey, onHover, ariaLabel }) {
       {failed ? (
         <div style={{ position: "absolute", left: 12, right: 12, top: 12, background: "#fff", border: "1px solid #D0D5DD", borderLeft: "6px solid #C9A227",
           borderRadius: 8, padding: "8px 12px", fontSize: 14 }}>
-          The map couldn't finish drawing. Please reload the page.
+          The map didn't load. Please reload the page.
         </div>
       ) : null}
     </div>
