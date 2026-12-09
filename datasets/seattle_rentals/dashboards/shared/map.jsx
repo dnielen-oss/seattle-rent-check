@@ -1,0 +1,131 @@
+// A Plotly street map (choroplethmap on CARTO's free "positron" tiles, no Mapbox token) that is safe
+// against "Style is not done loading":
+//   - the map is created once, empty, and data is only added after its style has loaded;
+//   - every later update (new filter, new switch value) waits for the style again, and updates run
+//     one after another, never on top of each other;
+//   - if drawing still fails, visitors see a short message; the details go to the console.
+// Hovering a shape calls onHover(id, {x, y}) with the mouse position inside the map, or onHover(null).
+import React, { useEffect, useRef, useState } from "react";
+import Plotly from "plotly.js-dist-min";
+
+// Resolve when the map's style has loaded (or after 10 s, so a missing basemap can't block forever).
+function styleReady(el) {
+  return new Promise((resolve) => {
+    const m = el && el._fullLayout && el._fullLayout.map && el._fullLayout.map._subplot && el._fullLayout.map._subplot.map;
+    const ok = () => !m || !m.isStyleLoaded || m.isStyleLoaded();
+    if (ok()) return resolve();
+    // Check often, and also on the map's own "idle" event; give up waiting after 10 s.
+    let finished = false;
+    const done = () => { if (finished) return; finished = true; clearInterval(poll); clearTimeout(t); resolve(); };
+    const poll = setInterval(() => { if (ok()) done(); }, 100);
+    const t = setTimeout(done, 10000);
+    m.once("idle", done);
+  });
+}
+
+export function SafeMap({ traces, view, height, viewKey, onHover, ariaLabel }) {
+  const ref = useRef(null);
+  const queue = useRef(Promise.resolve());
+  const created = useRef(false);
+  const hover = useRef(onHover);
+  hover.current = onHover;
+  // Plotly's map hover events don't carry the mouse position, so track it here.
+  const mouse = useRef(null);
+  const onMove = (e) => {
+    const r = ref.current && ref.current.getBoundingClientRect();
+    if (r) mouse.current = { x: e.clientX - r.left, y: e.clientY - r.top, w: r.width, h: r.height };
+  };
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const layout = {
+      height,
+      margin: { l: 0, r: 0, t: 0, b: 0 },
+      paper_bgcolor: "rgba(0,0,0,0)",
+      showlegend: false,
+      map: { style: "carto-positron", ...view },
+      uirevision: viewKey, // keep the visitor's pan/zoom until the selection changes
+    };
+    const config = { responsive: true, displaylogo: false, scrollZoom: false, modeBarButtonsToRemove: ["toImage", "select2d", "lasso2d"] };
+    // Only traces with data (an empty trace can leave a hidden map layer behind).
+    // An empty point layer keeps the map (and its style) in place even before any shape has data;
+    // without a map-type trace Plotly would draw ordinary chart axes instead.
+    const anchor = { type: "scattermap", lat: [], lon: [], hoverinfo: "skip", showlegend: false };
+    const data = [anchor, ...traces.filter((t) => t.locations && t.locations.length)
+      .map((t) => ({ type: "choroplethmap", below: "", featureidkey: "id", showscale: false, ...t }))];
+    queue.current = queue.current.then(async () => {
+      if (!created.current) {
+        await Plotly.newPlot(el, [anchor], layout, config);
+        created.current = true;
+        const at = (e) => {
+          const r = el.getBoundingClientRect();
+          const ev = e && e.event;
+          return ev && ev.clientX != null ? { x: ev.clientX - r.left, y: ev.clientY - r.top, w: r.width, h: r.height } : mouse.current;
+        };
+        el.on("plotly_hover", (e) => {
+          const p = e && e.points && e.points[0];
+          hover.current && hover.current(p ? p.location : null, at(e), p ? p.data.name : null);
+        });
+        el.on("plotly_unhover", () => hover.current && hover.current(null));
+      }
+      await styleReady(el);
+      await Plotly.react(el, data, layout, config);
+      setFailed(false);
+    }).catch((err) => {
+      console.error("[map]", err);
+      setFailed(true);
+    });
+  }, [traces, view, height, viewKey]);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return undefined;
+    const ro = new ResizeObserver(() => { if (el._fullLayout) Plotly.Plots.resize(el); });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  useEffect(() => () => { if (ref.current) Plotly.purge(ref.current); }, []);
+
+  return (
+    <div style={{ position: "relative" }} onMouseMove={onMove}>
+      <div ref={ref} role="img" aria-label={ariaLabel} style={{ width: "100%", height, borderRadius: 8, overflow: "hidden", background: "#EEF1F4" }} />
+      {failed ? (
+        <div style={{ position: "absolute", left: 12, right: 12, top: 12, background: "#fff", border: "1px solid #D0D5DD", borderLeft: "6px solid #C9A227",
+          borderRadius: 8, padding: "8px 12px", fontSize: 14 }}>
+          The map couldn't finish drawing. Please reload the page.
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+// Seattle's city limits (with a little margin): the map opens on these, taller than wide.
+export const SEATTLE_BOUNDS = { lat0: 47.493, lat1: 47.737, lon0: -122.438, lon1: -122.226 };
+
+// Center and zoom that fit a box into a map of width x height pixels. Web maps use 512-pixel
+// tiles: at zoom z one pixel is 360 / (512 * 2^z) degrees of longitude, and a degree of latitude
+// is 1 / cos(latitude) times longer on screen.
+export function fitBounds({ lat0, lat1, lon0, lon1 }, width, height, pad = 1.08) {
+  const lat = (lat0 + lat1) / 2;
+  const lonSpan = Math.max(lon1 - lon0, 0.004) * pad, latSpan = Math.max(lat1 - lat0, 0.003) * pad;
+  const zLon = Math.log2((360 * width) / (512 * lonSpan));
+  const zLat = Math.log2((360 * height * Math.cos((lat * Math.PI) / 180)) / (512 * latSpan));
+  return { center: { lat, lon: (lon0 + lon1) / 2 }, zoom: Math.max(9.5, Math.min(15, zLon, zLat)) };
+}
+
+// A sequential color scale for Plotly, from a light to a dark color (square-root spacing so a few
+// very high values don't wash out the rest).
+export function scale(light, dark) {
+  const a = hex(light), b = hex(dark);
+  return Array.from({ length: 11 }, (_, i) => {
+    const t = Math.sqrt(i / 10);
+    const c = a.map((v, k) => Math.round(v + (b[k] - v) * t));
+    return [i / 10, `rgb(${c[0]},${c[1]},${c[2]})`];
+  });
+}
+const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+export function gradient(light, dark) {
+  return `linear-gradient(90deg, ${scale(light, dark).map(([t, c]) => `${c} ${t * 100}%`).join(", ")})`;
+}

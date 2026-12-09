@@ -1,36 +1,41 @@
 ##! experimental { access_modifiers givens }
 
-// MAIN PAGE: "Should I Rent Here? Seattle". Layout and charts in overview.jsx.
+// MAIN PAGE: "Should I rent here?". Layout in overview.jsx (shared pieces in shared/).
 // Every query reads one of the three filtered sources below, so every section follows the ZIP
-// filter. The beat map is the exception: it always shows all of Seattle (beat_map), with the
-// selected ZIP's beats outlined (zip_beats_selected).
+// filter. The map always shows all of Seattle's beats (beat_map), with the selected ZIP's beats
+// outlined (zip_beats_selected); its housing squares follow the ZIP filter.
 import "../rent_here.malloy"
 import "../givens.malloy"
 
 // Rentals and their matched records in the selected ZIP (by the rental's ZIP).
 source: sel_rentals is rentals extend { where: zip ~ $ZIP }
-// All housing records in the selected ZIP (by the record's own ZIP), for the heat map.
+// All housing records in the selected ZIP (by the record's own ZIP), for the map squares.
 source: sel_records is housing_records extend { where: zip ~ $ZIP }
 // Crime in the police beats that contain the selected ZIP's rentals. Beats don't follow ZIP
 // lines, so this reaches beyond the ZIP; the page says so.
 source: sel_crime is crime extend { where: zips.zip ~ $ZIP }
 
-// ── 1. Headline numbers ──────────────────────────────────────────────────────────────────
-#" Registered rentals in Seattle or one ZIP code: housing complaints, confirmed violations and reported crime around them.
-# artifact { title="Should I Rent Here? Seattle" }
+// ── At a glance ──────────────────────────────────────────────────────────────────────────
+#" Should I rent here? Housing complaints, confirmed violations and reported crime around Seattle's registered rentals, for all of Seattle or one ZIP code.
+# artifact { title="Should I rent here?" }
 query: overview is sel_rentals -> {
   aggregate:
     rental_count, building_count, unit_count,
     complaint_count, violation_count, complaint_count_3y, violation_count_3y,
-    complaints_per_10_units, violations_per_10_units,
-    complaints_3y_per_10_units, violations_3y_per_10_units,
+    buildings_with_violation, buildings_with_violation_3y
+}
+
+// The same numbers for all of Seattle, to compare a ZIP with the city.
+query: city_overview is rentals -> {
+  aggregate:
+    rental_count, building_count, unit_count,
+    complaint_count, violation_count, complaint_count_3y, violation_count_3y,
     buildings_with_violation, buildings_with_violation_3y
 }
 
 query: crime_headline is sel_crime -> {
   aggregate:
-    violent_per_year, property_per_year, offenses_per_year,
-    violent_count, no_location_count,
+    violent_per_year, property_per_year,
     beat_count is count(beat)
 }
 
@@ -38,35 +43,32 @@ query: data_dates is build_info -> {
   group_by: built_on, crime_first_month, crime_last_month, housing_newest_record
 }
 
-// ── 2. Beat map ──────────────────────────────────────────────────────────────────────────
-// Every beat with its shape and crime per year (all of Seattle, not filtered by ZIP).
+// ── The map ──────────────────────────────────────────────────────────────────────────────
+// Every land beat with its shape and crime per year (all of Seattle, not filtered by ZIP).
 query: beat_map is crime -> {
-  where: beat_info.beat is not null
+  where: beat_info.beat is not null and not beat_info.is_water_beat
   group_by:
     beat
     precinct is beat_info.precinct
-    area_km2 is beat_info.area_km2
     shape is beat_info.shape_geojson
-    is_water is beat_info.is_water_beat
-  aggregate: violent_per_year, property_per_year, offenses_per_year
+  aggregate: violent_per_year, property_per_year
 }
 
-// Water beats have (almost) no crime rows, so they're listed separately to draw them in gray.
+// Water beats (Harbor Unit H1-H3, and 99 on Lake Union), drawn in gray.
 query: water_beats is beats -> {
   where: is_water_beat
   group_by: beat, shape is shape_geojson
 }
 
-// The beats that contain the selected ZIP's rentals (empty filter: every beat with rentals).
+// The beats that contain the selected ZIP's rentals (no ZIP picked: every beat with rentals).
 query: zip_beats_selected is sel_rentals -> {
   where: beat is not null
   group_by: beat
-  aggregate: rental_count, unit_count
+  aggregate: rental_count
   order_by: rental_count desc
 }
 
-// ── 3a. Heat map of housing records (squares of about 250 m) ─────────────────────────────
-// 0.00225 degrees of latitude and 0.00333 of longitude are both about 250 m in Seattle.
+// Housing records in squares of about 250 m (0.00225 degrees of latitude x 0.00333 of longitude).
 // At most ~2,600 squares (all years), under the static site's 5,000-row limit.
 query: heat_cells_3y is sel_records -> {
   where: lat is not null and lon is not null and is_last_3_years
@@ -84,7 +86,24 @@ query: heat_cells_all is sel_records -> {
   aggregate: complaint_count, violation_count
 }
 
-// ── 3b. Crime by month and type ──────────────────────────────────────────────────────────
+// Housing records per ZIP (for the map's answer line: where problems cluster).
+query: records_by_zip_3y is sel_records -> {
+  where: zip is not null and is_last_3_years
+  group_by: zip
+  aggregate: violation_count, complaint_count
+  order_by: violation_count desc, complaint_count desc
+  limit: 5
+}
+
+query: records_by_zip_all is sel_records -> {
+  where: zip is not null
+  group_by: zip
+  aggregate: violation_count, complaint_count
+  order_by: violation_count desc, complaint_count desc
+  limit: 5
+}
+
+// ── Crime over time ──────────────────────────────────────────────────────────────────────
 query: crime_by_month is sel_crime -> {
   group_by:
     month_start is offense_month::string
@@ -93,43 +112,27 @@ query: crime_by_month is sel_crime -> {
   order_by: month_start
 }
 
-// ── 3c. Buildings ranked by confirmed violations per 10 units (top 300) ─────────────────
-// `building` carries # drill { to=[building] } in the model: clicking it opens its page.
-// Ties are broken by violations, then complaints, then address, so the order is stable.
+// ── Buildings ranked by confirmed violations, then complaints (top 300; the page shows 50 at a time)
 query: top_buildings_3y is sel_rentals -> {
   group_by: building
   aggregate:
-    # label="ZIP"
     zip_code is max(zip)
-    # label="Units"
     units is unit_count
-    # label="Violations per 10 units (3 yrs)" number="0.0"
-    violations_per_10 is violations_3y_per_10_units
-    # label="Violations (3 yrs)"
     violations is violation_count_3y
-    # label="Complaints (3 yrs)"
     complaints is complaint_count_3y
-    # label="Last violation"
     last_violation is max(last_violation_date)
-  order_by: violations_per_10 desc, violations desc, complaints desc, building
+  order_by: violations desc, complaints desc, building
   limit: 300
 }
 
 query: top_buildings_all is sel_rentals -> {
   group_by: building
   aggregate:
-    # label="ZIP"
     zip_code is max(zip)
-    # label="Units"
     units is unit_count
-    # label="Violations per 10 units (all years)" number="0.0"
-    violations_per_10 is violations_per_10_units
-    # label="Violations (all years)"
     violations is violation_count
-    # label="Complaints (all years)"
     complaints is complaint_count
-    # label="Last violation"
     last_violation is max(last_violation_date)
-  order_by: violations_per_10 desc, violations desc, complaints desc, building
+  order_by: violations desc, complaints desc, building
   limit: 300
 }

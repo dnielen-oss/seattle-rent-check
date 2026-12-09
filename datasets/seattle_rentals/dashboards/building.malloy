@@ -8,7 +8,7 @@ import "../givens.malloy"
 source: sel_building is rentals extend { where: building_id ~ $BUILDING }
 
 #" One rental building: its units and registrations, every housing complaint and confirmed violation at its address, and crime in its police beat.
-# artifact { title="Building details" }
+# artifact { title="Building record" }
 query: building is sel_building -> {
   aggregate:
     building_name is max(building_id)
@@ -20,6 +20,9 @@ query: building is sel_building -> {
     complaint_count, violation_count, complaint_count_3y, violation_count_3y,
     last_complaint is max(last_complaint_date)
     last_violation is max(last_violation_date)
+    // Mentions $ZIP without filtering any rows, so the page keeps the ZIP the visitor came from
+    // in its address (the runtime keeps only the givens this query uses), for "Back to ZIP …".
+    in_selected_zip is count() { where: zip ~ $ZIP }
 }
 
 // The registrations at this address (condo towers can have dozens).
@@ -55,4 +58,13 @@ query: beat_crime_all is crime -> {
   where: beat_info.beat is not null and not beat_info.is_water_beat
   group_by: beat
   aggregate: violent_per_year, property_per_year
+}
+
+// Seattle-wide numbers, for the verdict box ("only about 2 in 100 buildings…").
+query: city_buildings is rentals -> {
+  aggregate: building_count, buildings_with_violation, buildings_with_violation_3y
+}
+
+query: building_dates is build_info -> {
+  group_by: built_on
 }

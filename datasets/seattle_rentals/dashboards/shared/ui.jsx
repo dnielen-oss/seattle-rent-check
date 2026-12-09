@@ -1,0 +1,334 @@
+// Shared by every page of "Should I Rent Here? Seattle": colors, CSS, the page frame (navy header
+// with page tabs, sticky filter bar, centered 1240 px column), number formats, and the cards,
+// tiles, verdict box and building search the pages use.
+//
+// The frame and card style come from my CFPB Consumer Complaints dashboard (shared/ui.jsx there),
+// so the portfolio looks consistent; the guidance style comes from its "Should I File?" page.
+import React, { useEffect, useState } from "react";
+import { Controls, Given, filters, useGiven, useQuery } from "@malloyyo/dashboard";
+
+// ── Colors: one meaning = one color, everywhere (tiles, map, charts, tables) ────────────────
+// Families from the Okabe-Ito colorblind-safe palette: crime = reddish purple, housing = bluish
+// green. Amber is reserved for "the thing you picked". Everything else is gray.
+export const C = {
+  text: "#1A1F2B",
+  sub: "#4B5563",
+  faint: "#6B7280",
+  border: "#D0D5DD",
+  line: "#EEF0F3",
+  inputBorder: "#8A94A6",
+  bg: "#F6F7F9",
+  card: "#FFFFFF",
+  navy: "#0B2545",
+  picked: "#E69F00",        // amber: the selected ZIP's beats, a picked building
+  pickedSoft: "#FFF4DC",
+  // crime (reddish purple)
+  violent: "#8E3B78",       // dark: violent crime (text and marks)
+  property: "#C27BAE",      // light: property crime (marks)
+  propertyText: "#9E4A85",  // property crime as text (readable on white)
+  crimeSoft: "#F7EEF4",
+  // housing problems (bluish green)
+  violation: "#00684F",     // dark: confirmed violations (text and marks)
+  complaint: "#5DBB9C",     // light: complaints (marks)
+  complaintText: "#23785F", // complaints as text (readable on white)
+  housingSoft: "#E8F5EF",
+  // verdict box borders (as on "Should I File?")
+  good: "#1B7F5B",
+  neutral: "#5B6B82",
+  none: "#C9A227",
+  water: "#CBD5E1",
+};
+
+// ── Page CSS ────────────────────────────────────────────────────────────────────────────────
+const CSS = `
+html, body { background: ${C.bg} !important; color: ${C.text}; margin: 0; }
+.rh-page {
+  --dash-bg: ${C.bg}; --dash-fg: ${C.text}; --dash-muted: ${C.sub}; --dash-border: ${C.border};
+  --dash-accent: ${C.navy}; --dash-control-bg: #fff; --dash-controls-bg: #fff; --dash-panel-bg: #fff;
+  --dash-chip-bg: #E8EEF7; --dash-chip-fg: ${C.navy}; --dash-radius: 8px;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  color: ${C.text}; background: ${C.bg}; min-height: 100vh; font-size: 15px;
+}
+.rh-sticky { position: sticky; top: 0; z-index: 50; box-shadow: 0 2px 6px rgba(11,37,69,.12); }
+.rh-top { background: ${C.navy}; color: #fff; }
+.rh-top-inner { max-width: 1240px; margin: 0 auto; padding: 0 24px; box-sizing: border-box; display: flex; align-items: stretch;
+  gap: clamp(12px, 1.6vw, 28px); height: 58px; }
+.rh-brand { flex: none; display: flex; align-items: center; font-weight: 700; font-size: 19px; color: #fff; text-decoration: none; white-space: nowrap; }
+.rh-brand:hover { text-decoration: underline; }
+.rh-tabs { display: flex; min-width: 0; }
+.rh-tab { background: none; border: 0; color: #C9D6E8; font: inherit; font-size: 15px; padding: 0 12px; display: flex; align-items: center;
+  cursor: pointer; border-top: 3px solid transparent; border-bottom: 3px solid transparent; white-space: nowrap; }
+.rh-tab:hover { color: #fff; }
+.rh-tab[aria-current="page"] { color: #fff; font-weight: 600; border-bottom-color: ${C.picked}; }
+.rh-filters { background: #fff; border-bottom: 1px solid ${C.border}; }
+.rh-filters-inner { max-width: 1240px; margin: 0 auto; padding: 8px 24px 10px; box-sizing: border-box; display: flex; align-items: flex-end; gap: 24px; flex-wrap: wrap; }
+.rh-flabel { color: ${C.sub}; margin-bottom: 3px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.rh-zip > * { background: #fff !important; border: 0 !important; margin: 0 !important; padding: 0 !important; }
+.rh-zip label, .rh-zip .dash-label { color: ${C.sub}; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.rh-zip select { font-size: 15px; min-width: 170px; min-height: 34px; border: 1px solid ${C.inputBorder} !important; border-radius: 6px !important; padding: 4px 8px; background: #fff; color: ${C.text}; }
+.rh-search { position: relative; width: 340px; max-width: 100%; }
+.rh-search input { width: 100%; box-sizing: border-box; min-height: 34px; font: inherit; font-size: 15px; padding: 5px 10px; border: 1px solid ${C.inputBorder}; border-radius: 6px; color: ${C.text}; }
+.rh-search input::placeholder { color: ${C.faint}; }
+.rh-results { position: absolute; z-index: 60; top: 100%; left: 0; right: 0; margin-top: 4px; background: #fff; border: 1px solid ${C.border}; border-radius: 8px;
+  box-shadow: 0 6px 18px rgba(11,37,69,.15); overflow: hidden; }
+.rh-results button { all: unset; box-sizing: border-box; display: flex; justify-content: space-between; gap: 12px; width: 100%; padding: 8px 12px; cursor: pointer; font-size: 14px; }
+.rh-results button:hover, .rh-results button:focus { background: ${C.pickedSoft}; }
+.rh-results .meta { color: ${C.sub}; font-size: 12px; white-space: nowrap; }
+.rh-results .empty { padding: 8px 12px; color: ${C.sub}; font-size: 13px; }
+.rh-seg { display: inline-flex; border: 1px solid ${C.inputBorder}; border-radius: 6px; overflow: hidden; }
+.rh-seg button { all: unset; cursor: pointer; padding: 6px 12px; font-size: 14px; color: ${C.text}; background: #fff; }
+.rh-seg button + button { border-left: 1px solid ${C.inputBorder}; }
+.rh-seg button[aria-pressed="true"] { background: ${C.navy}; color: #fff; font-weight: 600; }
+.rh-seg button:focus-visible { outline: 2px solid ${C.picked}; outline-offset: -2px; }
+.rh-main { max-width: 1240px; margin: 0 auto; padding: 22px 24px 48px; display: grid; gap: 18px; box-sizing: border-box; }
+.rh-main h1 { margin: 2px 0 4px; font-size: 32px; line-height: 1.15; }
+.rh-kicker { font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: ${C.sub}; }
+.rh-lead { margin: 0; color: ${C.sub}; font-size: 17px; line-height: 1.45; max-width: 900px; }
+.rh-card { background: #fff; border: 1px solid ${C.border}; border-radius: 10px; padding: 18px 20px; min-width: 0; }
+.rh-h2 { margin: 6px 0 -6px; font-size: 22px; font-weight: 700; }
+.rh-card h3 { margin: 0 0 4px; font-size: 18px; font-weight: 700; }
+.rh-answer { margin: 0 0 12px; font-size: 15px; color: ${C.text}; line-height: 1.45; }
+.rh-note { margin: 8px 0 0; font-size: 13px; color: ${C.sub}; line-height: 1.45; }
+.rh-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 0; padding: 0; list-style: none; counter-reset: step; }
+.rh-steps li { display: flex; gap: 12px; align-items: flex-start; font-size: 15px; line-height: 1.4; }
+.rh-steps li::before { counter-increment: step; content: counter(step); flex: none; width: 30px; height: 30px; border-radius: 50%; background: ${C.navy}; color: #fff;
+  display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 15px; }
+.rh-words { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 14px; padding-top: 12px; border-top: 1px solid ${C.line}; font-size: 13px; color: ${C.sub}; line-height: 1.4; }
+.rh-words b { color: ${C.text}; display: block; font-size: 13px; }
+.rh-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+.rh-tile { background: #fff; border: 1px solid ${C.border}; border-radius: 10px; padding: 14px 16px; border-top: 4px solid ${C.border}; }
+.rh-tile .q { font-size: 13px; color: ${C.sub}; font-weight: 600; }
+.rh-tile .v { font-size: 36px; font-weight: 800; line-height: 1.1; margin: 6px 0 2px; font-variant-numeric: tabular-nums; }
+.rh-tile .v small { font-size: 16px; font-weight: 600; color: ${C.sub}; margin-left: 4px; }
+.rh-tile .l { font-size: 14px; color: ${C.text}; line-height: 1.35; }
+.rh-tile .c { font-size: 12.5px; color: ${C.sub}; margin-top: 6px; line-height: 1.35; }
+.rh-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.rh-table th { text-align: left; font-weight: 600; font-size: 12px; color: ${C.sub}; padding: 8px 10px; border-bottom: 1px solid ${C.border}; white-space: nowrap; }
+.rh-table td { padding: 9px 10px; border-bottom: 1px solid ${C.line}; vertical-align: top; }
+.rh-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.rh-table tr.go { cursor: pointer; }
+.rh-table tr.go:hover td { background: ${C.pickedSoft}; }
+.rh-link { all: unset; cursor: pointer; color: ${C.navy}; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.rh-link:hover { color: #1D4E89; }
+a.rh-ext { color: ${C.navy}; }
+.rh-more { all: unset; cursor: pointer; margin-top: 12px; display: inline-block; padding: 8px 16px; border: 1px solid ${C.inputBorder}; border-radius: 6px; font-size: 14px; color: ${C.navy}; font-weight: 600; }
+.rh-more:hover { background: #E8EEF7; }
+.rh-verdict { background: #fff; border: 1px solid ${C.border}; border-left: 6px solid ${C.neutral}; border-radius: 10px; padding: 18px 24px; }
+.rh-verdict.good { border-left-color: ${C.good}; }
+.rh-verdict.none { border-left-color: ${C.none}; }
+.rh-verdict h2 { margin: 0 0 6px; font-size: 28px; font-weight: 800; line-height: 1.2; }
+.rh-verdict.good h2 { color: #146C4C; }
+.rh-verdict.none h2 { color: #7A5300; }
+.rh-verdict p { margin: 0; font-size: 16px; line-height: 1.45; }
+.rh-friendly { background: #fff; border: 1px solid ${C.border}; border-left: 6px solid ${C.none}; border-radius: 10px; padding: 10px 16px; font-size: 14px; }
+.rh-about { font-size: 13.5px; color: ${C.sub}; line-height: 1.5; }
+.rh-about h3 { font-size: 16px; color: ${C.text}; }
+.rh-about ul { margin: 6px 0 0; padding-left: 18px; }
+.rh-about li { margin: 4px 0; }
+.rh-hover { position: absolute; z-index: 20; background: #fff; border: 1px solid ${C.border}; border-radius: 8px; box-shadow: 0 4px 14px rgba(11,37,69,.18);
+  padding: 9px 12px; font-size: 13px; line-height: 1.45; color: ${C.text}; pointer-events: none; width: max-content; max-width: 280px; }
+.rh-hover b { font-size: 14px; }
+.rh-key { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: ${C.text}; }
+.rh-swatch { display: inline-block; width: 14px; height: 14px; border-radius: 3px; flex: none; }
+.rh-loading { opacity: .55; transition: opacity .2s; }
+@media (max-width: 900px) {
+  .rh-steps, .rh-words { grid-template-columns: 1fr; }
+  .rh-tiles { grid-template-columns: 1fr 1fr; }
+}
+`;
+
+// ── Pages and navigation ─────────────────────────────────────────────────────────────────────
+// The tabs in the navy header. The building page is opened from a building, not from a tab.
+export const PAGES = [
+  { slug: "overview", label: "Should I rent here?" },
+];
+const GIVEN_NAMES = ["ZIP", "BUILDING"];
+
+// Open another page with filters set, through the same "navigate" message malloyyo's own drill
+// links use. Works in `malloyyo dashboard dev` and in the built site (as on the CFPB dashboard).
+// keep: carry the current ZIP along. extra: givens to set, e.g. { BUILDING: filters.oneOf(b) }.
+export function useGoTo() {
+  const zip = useGiven("ZIP").value;
+  return (slug, extra = {}, keep = true) => {
+    const givens = {};
+    if (keep && zip) givens.ZIP = String(zip);
+    for (const [k, v] of Object.entries(extra)) if (v) givens[k] = String(v);
+    window.parent.postMessage({ type: "navigate", dashboard: slug, givens }, "*");
+  };
+}
+// A building's page: the same address `# drill { to=[building] }` would open.
+export const buildingGivens = (b) => ({ BUILDING: filters.oneOf(String(b)) });
+export const buildingHref = (b) => `building.html?${encodeURIComponent("$BUILDING")}=${encodeURIComponent(filters.oneOf(String(b)))}`;
+
+function Tabs({ current }) {
+  const goTo = useGoTo();
+  return (
+    <nav className="rh-tabs" aria-label="Pages">
+      {PAGES.map((p) => (
+        <button key={p.slug} className="rh-tab" aria-current={p.slug === current ? "page" : undefined}
+                onClick={() => p.slug !== current && goTo(p.slug)}>{p.label}</button>
+      ))}
+    </nav>
+  );
+}
+
+// The page frame: navy header with tabs, a sticky white bar with the filters, then the content.
+export function PageShell({ current, filtersBar, children, footer }) {
+  const goTo = useGoTo();
+  return (
+    <div className="rh-page">
+      <style>{CSS}</style>
+      <div className="rh-sticky">
+        <div className="rh-top"><div className="rh-top-inner">
+          <a className="rh-brand" href="overview.html" onClick={(e) => { e.preventDefault(); goTo("overview", {}, false); }}>Should I Rent Here? Seattle</a>
+          <Tabs current={current} />
+        </div></div>
+        {filtersBar ? <div className="rh-filters"><div className="rh-filters-inner">{filtersBar}</div></div> : null}
+      </div>
+      <main className="rh-main">
+        {children}
+        {footer}
+      </main>
+    </div>
+  );
+}
+
+// The ZIP menu (malloyyo's own control, restyled).
+export function ZipFilter() {
+  return (
+    <div className="rh-zip"><Controls><Given name="ZIP" label="ZIP code" /></Controls></div>
+  );
+}
+
+// Type part of an address; matching buildings appear below; click one to open its page.
+// Spelled-out street words are shortened the way the city writes addresses ("80th Street" -> "80TH ST").
+const WORDS = { STREET: "ST", AVENUE: "AVE", PLACE: "PL", BOULEVARD: "BLVD", DRIVE: "DR", COURT: "CT", ROAD: "RD", LANE: "LN",
+  TERRACE: "TER", PARKWAY: "PKWY", NORTH: "N", SOUTH: "S", EAST: "E", WEST: "W", NORTHEAST: "NE", NORTHWEST: "NW", SOUTHEAST: "SE", SOUTHWEST: "SW" };
+const normalize = (s) => s.toUpperCase().replace(/[.,#]/g, " ").split(/\s+/).filter(Boolean).map((w) => WORDS[w] || w).join(" ");
+
+export function BuildingSearch({ givens }) {
+  const [text, setText] = useState("");
+  const [typed, setTyped] = useState("");
+  const [open, setOpen] = useState(false);
+  const goTo = useGoTo();
+  useEffect(() => { const t = setTimeout(() => setTyped(normalize(text)), 250); return () => clearTimeout(t); }, [text]);
+  const ready = typed.length >= 3;
+  const q = useQuery(ready ? { query: "building_search", givens: { ...givens, BUILDING_SEARCH: filters.contains(typed) } } : { skip: true });
+  const rows = ready ? q.rows || [] : [];
+  const pick = (b) => { setOpen(false); goTo("building", buildingGivens(b)); };
+  return (
+    <div className="rh-search" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}>
+      <div className="rh-flabel">Find a building</div>
+      <input type="search" value={text} placeholder="Type an address, e.g. 720 N 80th St" aria-label="Find a building by address"
+             onChange={(e) => { setText(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)}
+             onKeyDown={(e) => { if (e.key === "Enter" && rows[0]) pick(rows[0].building); if (e.key === "Escape") setOpen(false); }} />
+      {open && ready ? (
+        <div className="rh-results" role="listbox">
+          {q.loading && !rows.length ? <div className="empty">Searching…</div>
+            : rows.length === 0 ? <div className="empty">No registered rental building matches “{text}”.</div>
+            : rows.map((r) => (
+              <button key={r.building} role="option" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(r.building)}>
+                <span>{titleAddress(r.building)}</span>
+                <span className="meta">{r.zip_code} · {fmt(r.units)} unit{Number(r.units) === 1 ? "" : "s"}</span>
+              </button>
+            ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+// A two- or three-way switch.
+export function Switch({ label, value, options, onChange }) {
+  return (
+    <div role="group" aria-label={label} className="rh-seg">
+      {options.map(([v, text]) => (
+        <button key={v} aria-pressed={value === v} onClick={() => onChange(v)}>{text}</button>
+      ))}
+    </div>
+  );
+}
+
+// ── Friendly errors ──────────────────────────────────────────────────────────────────────────
+// Visitors never see raw error text; the details go to the browser console for me.
+export function FriendlyError({ errors, what = "Some numbers on this page" }) {
+  const list = (errors || []).filter(Boolean);
+  useEffect(() => { for (const e of list) console.error("[dashboard]", e); }, [list.map(String).join("|")]);
+  if (!list.length) return null;
+  return <div className="rh-friendly" role="status">{what} couldn't load. Please reload the page; if it keeps happening, try again later.</div>;
+}
+
+// ── Formats ──────────────────────────────────────────────────────────────────────────────────
+export const fmt = (n) => (n == null || Number.isNaN(Number(n)) ? "–" : Math.round(Number(n)).toLocaleString("en-US"));
+export const fmt1 = (n) => (n == null || Number.isNaN(Number(n)) ? "–" : Number(n).toLocaleString("en-US", { maximumFractionDigits: 1, minimumFractionDigits: 1 }));
+// Per 1,000 units, with one decimal below 10 ("3.4") and none above ("43").
+export const per1000 = (count, units) => {
+  if (!units) return "–";
+  const v = (Number(count) * 1000) / Number(units);
+  return v < 10 ? fmt1(v) : fmt(v);
+};
+// "2 in 100", "less than 1 in 100", "about 1 in 3"
+export function inHundred(part, whole) {
+  if (!whole) return "–";
+  const p = (100 * Number(part)) / Number(whole);
+  if (p > 0 && p < 0.5) return "less than 1";
+  return fmt(p);
+}
+export function toDate(v) {
+  if (v == null || v === "") return null;
+  if (v instanceof Date) return v;
+  return new Date(String(v).slice(0, 10) + "T00:00:00Z");
+}
+export const fmtDay = (v) => (toDate(v) ? toDate(v).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" }) : "–");
+export const fmtMonth = (v) => (toDate(v) ? toDate(v).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", year: "numeric" }) : "–");
+// The first day of the 3-year window, as "Dec 2023".
+export const since3y = (builtOn) => {
+  const d = toDate(builtOn);
+  if (!d) return "the last 3 years";
+  return new Date(Date.UTC(d.getUTCFullYear() - 3, d.getUTCMonth(), 1)).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", year: "numeric" });
+};
+// "720 N 80TH ST" -> "720 N 80th St" (directions stay capitals)
+const KEEP = new Set(["N", "S", "E", "W", "NE", "NW", "SE", "SW"]);
+export const titleAddress = (s) => String(s || "").split(" ").map((w) =>
+  KEEP.has(w) ? w : /^\d+(ST|ND|RD|TH)$/.test(w) ? w.toLowerCase() : w.charAt(0) + w.slice(1).toLowerCase()).join(" ");
+export const plural = (n, one, many) => `${fmt(n)} ${Number(n) === 1 ? one : many || one + "s"}`;
+
+// The ZIP filter's value as plain text ("98103"), or null for all of Seattle.
+export function selectedZip(givens) {
+  const v = givens && givens.ZIP;
+  if (!v) return null;
+  const s = String(v).replace(/^\s*f?['"]?|['"]?\s*$/g, "");
+  return s || null;
+}
+// The median of a list of numbers.
+export const median = (xs) => {
+  const s = xs.map(Number).filter((x) => !Number.isNaN(x)).sort((a, b) => a - b);
+  if (!s.length) return null;
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
+// "0.8 times", "about the same as", "2.3 times"
+export function vsTypical(value, typical) {
+  if (value == null || !typical) return "";
+  const r = Number(value) / Number(typical);
+  if (r >= 0.9 && r <= 1.1) return "about the same as a typical beat";
+  if (r < 0.9) return `${r < 0.5 ? "less than half" : `${fmt1(r)} times`} a typical beat`;
+  return `${fmt1(r)} times a typical beat`;
+}
+
+// ── Small pieces ─────────────────────────────────────────────────────────────────────────────
+// A number tile: the question, the big number, what it means, and a comparison line.
+export function Tile({ q, value, unit, label, compare, color, loading }) {
+  return (
+    <div className={"rh-tile" + (loading ? " rh-loading" : "")} style={{ borderTopColor: color || C.border }}>
+      <div className="q">{q}</div>
+      <div className="v" style={{ color: color || C.text }}>{value}{unit ? <small>{unit}</small> : null}</div>
+      <div className="l">{label}</div>
+      {compare ? <div className="c">{compare}</div> : null}
+    </div>
+  );
+}
+
+export function Swatch({ color, label, border }) {
+  return <span className="rh-key"><span className="rh-swatch" style={{ background: color, border: border ? `2px solid ${border}` : undefined }} />{label}</span>;
+}

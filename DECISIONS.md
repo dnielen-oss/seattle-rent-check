@@ -177,7 +177,7 @@ leaks. Now it needs an actual lack of heat or hot water ("no heat", "furnace", "
 sample fell from about 7 to about 4. The rest are records listing several problems, where the one
 type shown is a secondary one. Problem types stay labeled as approximate.
 
-## 12. The building list uses plain links, not `# drill` (main page)
+## 12. The building list uses plain links, not `# drill` (main page) *(replaced by #20)*
 
 **Decision.** On the main page, each building in the ranked list is a plain link to
 `building.html?$BUILDING=<address>`, the same address `# drill` produces (built with malloyyo's own
@@ -215,3 +215,121 @@ the median beat", and labeled as water beats when you hover over them.
 **Why.** They're almost entirely water: H1 alone is 92 km² of Puget Sound. They have no rentals (99 has 5,
 probably houseboats), and H2/H3 had no offenses at all in 3 years. Shading them would paint the Sound as
 "safe" and pull the median down. The other 51 beats are the land beats.
+
+---
+
+# Design pass (2026-12-08): main page and building page
+
+## 15. Reuse my earlier dashboards' look, and "Should I File?"'s way of guiding people
+
+**Decision.** The pages use the frame and card style of my CFPB Consumer Complaints dashboard:
+- a navy header with page tabs,
+- a sticky white filter bar,
+- a centered 1240 px column on a light-gray background,
+- white cards with 10 px corners and the same text colors.
+
+The guidance follows its "Should I File?" page:
+- "How to use this page" in 3 numbered steps near the top,
+- every section heading is a renter's question, with a one-line answer computed for the current selection,
+- big plain numbers,
+- a verdict box with a colored left border on the building page,
+- detailed caveats moved to "About this data" at the bottom.
+
+**Why.** "Should I File?" won both of my user tests on that project partly because it *told people what to
+do* ("it tells you to use the filters"), and its testers asked for bigger numbers and plain words. The
+people using this site are renters, many new to Seattle, not data people. A consistent look also makes
+my portfolio read as one body of work.
+
+**Cost.** The page is long (about 4,600 px at laptop width, mostly the 50-row building table).
+
+## 16. One combined map instead of two
+
+**Decision.** Crime and housing problems are on one map, taller than wide and opened on Seattle's city
+limits:
+- **police beats are softly shaded** by violent or property crime per year,
+- **housing problems are drawn on top** as strong green squares about 250 m wide,
+- a switch shows Both / Crime only / Housing problems only, next to the Violent / Property and
+  Confirmed violations / Complaints switches,
+- the selected ZIP's beats are outlined in amber,
+- hovering a beat or square shows a one-sentence summary.
+
+**Why.** A renter asks one question, "what's this area like?", so both answers belong in one picture.
+Soft shading for the large areas and strong color for the small squares keeps both readable at once.
+
+**Fix for "Style is not done loading".** The map is created once with an empty map layer, and every data
+update waits until the map's style has loaded, one update at a time, including when filters change. If
+drawing still fails, visitors see one plain sentence ("The map couldn't finish drawing. Please reload
+the page."), never raw error text. The same applies to every query on the page. Tested by switching
+the ZIP three times in quick succession: no errors.
+
+## 17. One meaning = one color
+
+| Meaning | Color | Where |
+|---|---|---|
+| Crime: violent | dark reddish purple `#8E3B78` | tiles, beat shading, chart, hover text |
+| Crime: property | light reddish purple `#C27BAE` (text `#9E4A85`) | same |
+| Housing: confirmed violation | dark bluish green `#00684F` | tiles, squares, tables |
+| Housing: complaint | light bluish green `#5DBB9C` (text `#23785F`) | same |
+| The thing you picked (ZIP's beats, current tab) | amber `#E69F00` | outlines, tab underline, row hover |
+| Verdict boxes | green / slate / gold left border | building page only, as on "Should I File?" |
+| Everything else | grays and the navy frame | |
+
+**Why.** The two families come from the Okabe-Ito colorblind-safe palette (reddish purple and bluish
+green), so they stay apart for the common kinds of color blindness, and they avoid the political
+red-vs-blue look. Complaints and violations are two shades of one family, because they're two strengths
+of the same signal. Amber stays free for "what you picked", as in my CFPB dashboard. The "EMERGENCY" tag
+was purple at first, which would have meant "crime", so it's a gray badge now.
+
+## 18. Numbers people can grasp
+
+**Decision.**
+- The tiles use **"X in 100 buildings"** (e.g. "2 in 100 buildings had a confirmed violation since Dec 2023")
+  and **per 1,000 rental units** (e.g. "3.4 confirmed violations per 1,000 units").
+- Crime is "**per year**", compared with **a typical beat** (the middle of the 51 land beats): "0.8 times a
+  typical beat", "less than half a typical beat".
+- The building table keeps **per 10 units** as its rate column.
+
+**Why.** "0.03 per 10 units" is unreadable; "2 in 100 buildings" isn't. Per 1,000 units works for areas
+with thousands of units. For a single building, per 1,000 units would turn one violation in a 1-unit
+house into "1,000", so the building table uses per 10 units. The table's main columns are counts anyway
+(decision 19).
+
+## 19. Rank buildings by number of confirmed violations, then complaints
+
+**Decision.** The list ranks buildings by **confirmed violations**, then **complaints**, then address,
+with the rate per 10 units as a column. It shows **50 at a time** with a "Show 50 more buildings" button,
+up to 300. A **Find a building** search box in the filter bar covers every other address.
+
+**Why.** Ranking by rate put 1-unit houses with one or two violations at the top ("20 per 10 units"),
+which mostly reflects building size. Counts first puts the places with the most confirmed problems on
+top (800 Seneca St: 7 violations, 104 complaints in 3 years), and the rate column still shows size. The
+old scroll box was hard to use; a plain table with a button isn't.
+
+**Search.** malloyyo 0.2.81 has a `Search` control, but it filters the page instead of picking a
+building. So the search box is custom: as you type (3+ letters), it runs a small query (`building_search`,
+a "contains" filter on the address) and lists up to 8 matching buildings. Spelled-out words are
+shortened the way the city writes addresses ("720 north 80th" finds 720 N 80TH ST). Enter or a click
+opens the building.
+
+## 20. Page links use `useGoTo()`; tabs live in the navy header
+
+**Decision.**
+- Every link between pages (building rows, search results, Back, the tabs) uses `useGoTo()` from my CFPB
+  dashboard. It sends malloyyo's own "navigate" message, the one `# drill` uses, carrying the filters.
+- The tabs are in the navy header, as on the CFPB dashboard, and `scripts/finish_site.mjs` hides
+  malloyyo's own black top bar after each build.
+- The building page keeps the ZIP you came from, so "Back to ZIP 98103" returns there.
+
+**Why.** Plain links (decision 12) worked on the built site but not in the dev preview; `useGoTo()` uses
+the host's navigation, like drill. My NYC dashboard's `add_tabs.mjs` turned malloyyo's bar into tabs;
+with the navy header that would have made two rows of tabs, so the CFPB approach (hide the bar) fits
+better.
+
+**A malloyyo detail worth knowing.** A page keeps a filter in its address only if its main query uses it.
+The building page didn't use the ZIP, so the ZIP vanished and "Back" went to all of Seattle. The building
+query now mentions `$ZIP` in a count that filters nothing (`count() { where: zip ~ $ZIP }`), which keeps it.
+
+**Tested on the built site:** the search opened 720 N 80TH ST, its Back link returned to 98103, and list
+rows open their buildings. *Not tested in the dev preview:* the in-app browser I test with blocks the
+preview's sandboxed frame, so the custom pages don't show there at all. `useGoTo()` is the same code
+that works in the CFPB dashboard's dev preview.

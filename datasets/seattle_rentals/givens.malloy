@@ -1,14 +1,19 @@
 ##! experimental { access_modifiers givens }
 
 // Dashboard filters. Each given becomes a control; an empty filter (f'') means "all".
+// The pages draw their own controls (shared/ui.jsx): only ZIP is shown as a menu. BUILDING is set
+// by clicking a building, and BUILDING_SEARCH by typing in the building search box.
 import "rent_here.malloy"
 
 given:
   # label="ZIP code" control=select suggest { query=zip_suggest dimension=zip }
   ZIP :: filter<string> is f''
-  // Set by clicking a building (# drill on rentals.building); used by the building page.
+  // Set by clicking a building (main page list or search); used by the building page.
   # label="Building (address)"
   BUILDING :: filter<string> is f''
+  // Set by the building search box as you type (a "contains" filter on the address).
+  # label="Search for a building"
+  BUILDING_SEARCH :: filter<string> is f''
 
 #" ZIP codes, the ones with the most rentals first.
 query: zip_suggest is rentals -> {
@@ -16,4 +21,16 @@ query: zip_suggest is rentals -> {
   group_by: zip
   aggregate: rental_count
   order_by: rental_count desc
+}
+
+#" Buildings whose address contains what was typed in the search box (at most 8).
+query: building_search is rentals -> {
+  where: building ~ $BUILDING_SEARCH
+  group_by: building
+  aggregate:
+    zip_code is max(zip)
+    units is unit_count
+    violations is violation_count
+  order_by: building
+  limit: 8
 }

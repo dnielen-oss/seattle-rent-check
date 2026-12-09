@@ -40,4 +40,7 @@ try:
 finally:
     STORAGE.write_text(original, encoding="utf-8")
     print("storage.malloy restored")
+if rc == 0:
+    # hide malloyyo's own top bar (the pages have a navy header with tabs) and open the main page
+    rc = subprocess.run(["node", str(ROOT / "scripts" / "finish_site.mjs"), str(out)]).returncode
 sys.exit(rc)
