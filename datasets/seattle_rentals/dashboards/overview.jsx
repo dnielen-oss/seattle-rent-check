@@ -33,12 +33,12 @@ function AtAGlance({ h, city, crime, cityAvg, zip, zipBeats, recent, rent, rentM
   const vTypes = topTypesLine(probRows, zip, "violation"); // follows ZIP, building size and years
   return (
     <div className="rh-tiles">
-      <Tile q="Rental buildings" loading={loading}
+      <Tile q="Rental properties" loading={loading}
             value={h ? fmt(h.building_count) : "…"}
             line={h ? `About ${rounded(h.unit_count)} rental homes.` : ""} />
       <Tile q="Properties with a violation" color={C.violation} loading={loading}
             value={h ? inHundred(k(h, "buildings_with_violation"), h.building_count) : "…"} unit="in 100"
-            line={h ? `${fmt(k(h, "buildings_with_violation"))} buildings ${when}.${zip && city ? ` Seattle: ${inHundred(k(city, "buildings_with_violation"), city.building_count)} in 100.` : ""}` : ""}
+            line={h ? `${fmt(k(h, "buildings_with_violation"))} properties ${when}.${zip && city ? ` Seattle: ${inHundred(k(city, "buildings_with_violation"), city.building_count)} in 100.` : ""}` : ""}
             line2={vTypes} />
       <Tile q="Violations" color={C.violation} loading={loading}
             value={h ? per1000(k(h, "violation_count"), h.unit_count) : "…"} unit="per 1,000 homes"
@@ -208,7 +208,7 @@ function NeighborhoodMap({ givens, zip, zipBeats, beats, water, recent, cityAvg,
       <span style={{ color: C.violent, fontWeight: 600 }}>{fmt(b.violent_per_year)} violent</span> and{" "}
       <span style={{ color: C.propertyText, fontWeight: 600 }}>{rounded(b.property_per_year)} property</span> crimes a year.<br />
       {capital(vsAverage(b[cField], crimeKind === "violent" ? cityAvg : propertyAvg))}.
-      {zip && inZip.get(b.beat) ? <><br /><span style={{ color: C.sub }}>Has {plural(inZip.get(b.beat).building_count, "rental building")} in {zip}.</span></> : null}</>;
+      {zip && inZip.get(b.beat) ? <><br /><span style={{ color: C.sub }}>Has {plural(inZip.get(b.beat).building_count, "rental property", "rental properties")} in {zip}.</span></> : null}</>;
     if (w) return <><b>Water</b><br />No rentals.</>;
     return null;
   };
@@ -274,7 +274,7 @@ function NeighborhoodMap({ givens, zip, zipBeats, beats, water, recent, cityAvg,
                   <span>${fmt(rMin)}</span><span>${fmt(rMax)} a month</span>
                 </div>
                 {approxZips.length ? <div style={{ marginTop: 6 }}><Swatch color="#D5D9E0" label="Approximate rent (wide margin)" /></div> : null}
-                <p className="rh-note" style={{ marginTop: 6 }}>Rent is known per ZIP code, not per building.</p>
+                <p className="rh-note" style={{ marginTop: 6 }}>Rent is known per ZIP code, not per property.</p>
               </div>
             ) : null}
           </div>
@@ -398,14 +398,14 @@ function Buildings({ givens, zip, recent }) {
   const capped = listed.length === 300;
   return (
     <section className="rh-card" id="buildings">
-      <h3>Which buildings have the most violations?</h3>
-      <p className="rh-answer">{recent ? "Last 3 years" : "Since 2003"}. Click a building to see its record.</p>
+      <h3>Which properties have the most violations?</h3>
+      <p className="rh-answer">{recent ? "Last 3 years" : "Since 2003"}. Click a property to see its record.</p>
       <FriendlyError errors={[q.error]} what="The list" />
       <table className="rh-table">
         <thead>
           <tr>
             <th className="num" style={{ width: 34 }}>#</th>
-            <th>Building</th>
+            <th>Property</th>
             <th>ZIP</th>
             <th className="num">Homes</th>
             <th className="num" style={{ color: C.violation }}>Violations</th>
@@ -430,7 +430,7 @@ function Buildings({ givens, zip, recent }) {
       <div style={{ display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap" }}>
         {shownN < listed.length ? <button className="rh-more" onClick={() => setShownN((n) => n + STEP)}>Show {STEP} more</button> : null}
         <span className="rh-note" style={{ marginTop: 12 }}>
-          {capped ? "Only the top 300 are listed. Search for any other address." : `${plural(listed.length, "building")} with a complaint or violation.`}
+          {capped ? "Only the top 300 are listed. Search for any other address." : `${plural(listed.length, "property", "properties")} with a complaint or violation.`}
         </span>
       </div>
     </section>
@@ -443,8 +443,8 @@ function About({ dates }) {
     <section className="rh-card rh-about">
       <h3>About this data</h3>
       <ul>
-        <li><b>Rental buildings</b> are all buildings registered as rentals with the City of Seattle. A building is every registration at one address; condo towers register each unit separately. "Homes" are the rental units in them.</li>
-        <li><b>Complaints and violations</b> are the city's housing code records since 2003: problems like no heat, mold, leaks or pests, landlord-tenant issues, and buildings found unfit to live in. A record counts for the whole building, even if it was about one unit. Records are matched by address, or by being filed at the same map point (a corner or neighboring address on the same lot).</li>
+        <li><b>Rental properties</b> are all addresses registered as rentals with the City of Seattle. A property is every registration at one address; condo towers register each unit separately. "Homes" are the rental units in them.</li>
+        <li><b>Complaints and violations</b> are the city's housing code records since 2003: problems like no heat, mold, leaks or pests, landlord-tenant issues, and buildings found unfit to live in. A record counts for the whole property, even if it was about one unit. Records are matched by address, or by being filed at the same map point (a corner or neighboring address on the same lot).</li>
         <li><b>"Since 2003"</b> includes years before the city recorded landlord-tenant complaints (2016–2017), so older complaint counts are lower.</li>
         <li><b>Per 1,000 homes</b> divides by the number of rental units, so big and small areas compare fairly.</li>
         <li><b>Most common</b> on the violation cards follows the filters (ZIP code, building size, years). Shares are of all violations, including ones without a clear type.</li>
@@ -458,7 +458,7 @@ function About({ dates }) {
         <li><b>Crime ratings</b> use the police areas around the ZIP code. Their crimes a year are divided by the people living there, from the 2020 Census. Downtown has many workers and visitors, so its rate per resident is high. A ZIP code gets a note when one of its police areas has fewer than 6,000 residents and more than twice Seattle's crime per resident (downtown, SODO, the Industrial District, Georgetown).</li>
         <li><b>The violations rating</b> uses violations at rentals in the last 3 years, per 1,000 rental homes.</li>
         <li><b>Your selection</b>, the panel at the top, shows what you picked: a ZIP code from the filter, or a ZIP code or area clicked on a map or list. For a ZIP code it shows its main neighborhoods (where most of its rental homes are), the three ratings, typical rent and its top 3 problem types. A type's share is compared with Seattle's when it is clearly bigger. "Other / not described" is left out. ZIP codes with fewer than 10 records in the period show "Too few records to compare."</li>
-        <li><b>Crime is counted in the police department's 51 areas, called beats.</b> "Nearby" means the beat a building is in, or for a ZIP code, every beat holding at least 5% of its rentals (or 10 rentals, if that is fewer). Beats don't follow ZIP lines, so a ZIP's area is a bit larger than the ZIP.</li>
+        <li><b>Crime is counted in the police department's 51 areas, called beats.</b> "Nearby" means the beat a property is in, or for a ZIP code, every beat holding at least 5% of its rentals (or 10 rentals, if that is fewer). Beats don't follow ZIP lines, so a ZIP's area is a bit larger than the ZIP.</li>
         <li><b>Why areas, not dots?</b> The police hide the exact location of about a third of violent crimes, but every report has a beat. Counting by beat leaves none out.</li>
         <li><b>The Seattle average</b> is the average of the 51 land beats. Water beats (harbor patrol) are gray on the map and left out.</li>
         <li><b>Problem types</b> (heat, mold, pests…) are guessed from keywords. Complaint texts aren't shown because they can contain names. Each record links to the city's page.</li>
@@ -526,7 +526,7 @@ export default function Dashboard({ givens }) {
                panel={<SelectionPanel givens={givens} show={["ratings", "rent", "problems"]} kind={housingKind} recent={recent} />}>
       <header>
         <h1>Where should I rent in Seattle?</h1>
-        <p className="rh-lead">Check a building's problems and nearby crime before you sign a lease.</p>
+        <p className="rh-lead">Check a property's problems and nearby crime before you sign a lease.</p>
       </header>
       <HowTo steps={[
         { text: "Pick a ZIP code or search an address in the bar above.", target: "filters" },

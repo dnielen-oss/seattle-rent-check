@@ -199,8 +199,8 @@ export default function Dashboard({ givens }) {
       <section className="rh-card rh-about">
         <h3>About this data</h3>
         <ul>
-          <li>Counts are complaints and violations at registered rental buildings, matched by address or the same map point. Each record counts once.</li>
-          <li><b>The trend starts in 2018.</b> The city only began recording landlord-tenant complaints in 2016–2017, so earlier complaints aren't comparable. {dates ? `${new Date(dates.built_on).getUTCFullYear()} runs through ${fmtDay(dates.housing_newest_record)}.` : ""} Older years only include buildings that are rentals today.</li>
+          <li>Counts are complaints and violations at registered rental properties, matched by address or the same map point. Each record counts once.</li>
+          <li><b>The trend starts in 2018.</b> The city only began recording landlord-tenant complaints in 2016–2017, so earlier complaints aren't comparable. {dates ? `${new Date(dates.built_on).getUTCFullYear()} runs through ${fmtDay(dates.housing_newest_record)}.` : ""} Older years only include properties that are rentals today.</li>
           <li><b>Still open</b> means the city hasn't marked the violation done (any status other than Completed, Compliance Achieved, Closed or Withdrawn). Some open records are many years old.</li>
           <li><b>Problem types</b> are guessed from keywords and are approximate. "Other / not described" isn't shown in the dot plot or the map's top 3. Hovering a ZIP code lists its 3 most common types; ZIP codes with fewer than 10 records in the period show "Too few records to compare." The map isn't colored by top type: most ZIP codes share the same one.</li>
           <li><b>Building size</b>: houses have 1 rental home, small buildings 2–19, large buildings 20 or more. The filter applies to every count on this page.</li>

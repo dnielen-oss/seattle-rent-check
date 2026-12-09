@@ -740,3 +740,17 @@ look for complaints in both periods keeps the switch predictable.
 - Dots: 477 citywide and 17 in 98101, last 3 years (the card's "17 buildings" agrees); 1,986 since 2003.
 - 800 Seneca St: 7 violations, 104 complaints; most common: Structure & repairs (2 of 7).
 - Clicking its dot opens its page. Banned words: none visible outside About. Console: no errors.
+
+## 35. "Property" on the page, "building" only for physical size
+
+Visitors now read "property/properties" wherever they saw "building/buildings": the cards ("Rental
+properties", "Properties with a violation"), the property list and its table heading, map hovers, the
+property page (tab title "Property record"), the Rentals page ("Rental properties", "How many
+properties had a violation?") and About this data.
+
+"Building" stays only where it means physical size: the "Building size" filter, the size groups
+("Small buildings (2–19 homes)", "Large buildings (20+ homes)"), "Rental homes in buildings with 50+",
+"Bigger buildings have more homes", and "buildings found unfit to live in".
+
+Code names, query names and the page address (`building.html?$BUILDING=…`) are unchanged, so old
+links keep working.

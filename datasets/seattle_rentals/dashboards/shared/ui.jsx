@@ -342,7 +342,7 @@ export function BuildingSearch({ givens }) {
       {open && ready ? (
         <div className="rh-results" role="listbox">
           {q.loading && !rows.length ? <div className="empty">Searching…</div>
-            : rows.length === 0 ? <div className="empty">No rental building found for “{text}”.</div>
+            : rows.length === 0 ? <div className="empty">No rental property found for “{text}”.</div>
             : rows.map((r) => (
               <button key={r.building} role="option" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(r.building)}>
                 <span>{titleAddress(r.building)}</span>

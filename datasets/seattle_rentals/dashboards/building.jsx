@@ -96,16 +96,16 @@ export default function Dashboard({ givens }) {
   // The verdict box: green = nothing in 3 years, neutral = something on record, gold = not enough data.
   let verdict;
   if (!has) {
-    verdict = <section className="rh-verdict none"><h2>No building picked</h2><p>Search an address above, or pick a building on the main page.</p></section>;
+    verdict = <section className="rh-verdict none"><h2>No property picked</h2><p>Search an address above, or pick a property on the main page.</p></section>;
   } else if (loading && !found) {
     verdict = <section className="rh-verdict"><p>Loading…</p></section>;
   } else if (!found) {
-    verdict = <section className="rh-verdict none"><h2>Building not found</h2><p>It may not be a registered rental. Try searching part of the address.</p></section>;
+    verdict = <section className="rh-verdict none"><h2>Property not found</h2><p>It may not be a registered rental. Try searching part of the address.</p></section>;
   } else if (!units || !beat) {
     verdict = (
       <section className="rh-verdict none">
         <h2>Not enough data</h2>
-        <p>The city lists no {!units ? "number of homes" : "location"} for this building, so we can't compare it.</p>
+        <p>The city lists no {!units ? "number of homes" : "location"} for this property, so we can't compare it.</p>
       </section>
     );
   } else if (v3 === 0 && c3 === 0) {
@@ -121,7 +121,7 @@ export default function Dashboard({ givens }) {
     verdict = (
       <section className="rh-verdict" aria-live="polite">
         <h2><span style={{ color: C.violation }}>{plural(v3, "violation")}</span> and <span style={{ color: C.complaintText }}>{plural(c3, "complaint")}</span> in the last 3 years</h2>
-        <p>{v3 > 0 ? <>Only {share} in 100 Seattle rental buildings had a violation.</> : <>The city hasn't found a violation here.</>}</p>
+        <p>{v3 > 0 ? <>Only {share} in 100 Seattle rental properties had a violation.</> : <>The city hasn't found a violation here.</>}</p>
       </section>
     );
   }
@@ -134,9 +134,9 @@ export default function Dashboard({ givens }) {
     <PageShell current="building" filtersBar={filtersBar}
                panel={<SelectionPanel givens={givens} show={["ratings", "rent", "problems"]} fallbackZip={b ? b.zip_code : null} />}>
       <header>
-        <h1>{found ? titleAddress(b.building_name) : "Building record"}</h1>
+        <h1>{found ? titleAddress(b.building_name) : "Property record"}</h1>
         {found ? <p className="rh-lead">{plural(units, "rental home")} · Seattle, WA {b.zip_code}</p> : null}
-        {found && zipRent ? <p className="rh-lead" style={{ marginTop: 6 }}>Typical rent in this ZIP: <b style={{ color: C.navy }}>{rentText(zipRent.median_rent, zipRent.rent_moe)} a month</b>{rentInfo ? ` (Seattle: $${fmt(rentInfo.seattle_median_rent)}), ${rentInfo.rent_years}.` : "."} Rent is known per ZIP code, not per building.</p> : null}
+        {found && zipRent ? <p className="rh-lead" style={{ marginTop: 6 }}>Typical rent in this ZIP: <b style={{ color: C.navy }}>{rentText(zipRent.median_rent, zipRent.rent_moe)} a month</b>{rentInfo ? ` (Seattle: $${fmt(rentInfo.seattle_median_rent)}), ${rentInfo.rent_years}.` : "."} Rent is known per ZIP code, not per property.</p> : null}
       </header>
       <FriendlyError errors={[bQ.error, recQ.error, regsQ.error]} what="Part of this record" />
       {verdict}
@@ -164,9 +164,9 @@ export default function Dashboard({ givens }) {
           <section className="rh-card">
             <h3>How much crime is nearby?</h3>
             <p className="rh-answer">
-              {myBeat ? <><b style={{ color: C.violent }}>Violent crime</b> is {vsAverage(myBeat.violent_per_year, avgV)}.</> : "No crime data for this building's area."}
+              {myBeat ? <><b style={{ color: C.violent }}>Violent crime</b> is {vsAverage(myBeat.violent_per_year, avgV)}.</> : "No crime data for this property's area."}
             </p>
-            {myBeat ? <p className="rh-note" style={{ marginTop: 0 }}>{fmt(myBeat.violent_per_year)} violent and {fmt(myBeat.property_per_year)} property crimes a year, in this building's police area.</p> : null}
+            {myBeat ? <p className="rh-note" style={{ marginTop: 0 }}>{fmt(myBeat.violent_per_year)} violent and {fmt(myBeat.property_per_year)} property crimes a year, in this property's police area.</p> : null}
           </section>
 
           <section className="rh-card">
@@ -193,10 +193,10 @@ export default function Dashboard({ givens }) {
           <section className="rh-card rh-about">
             <h3>About this record</h3>
             <ul>
-              <li>Records match this address, or were filed at the same map point (a corner or neighboring address on the same lot). A record about one unit counts for the whole building.</li>
+              <li>Records match this address, or were filed at the same map point (a corner or neighboring address on the same lot). A record about one unit counts for the whole property.</li>
               <li>"Problem" is guessed from keywords. Complaint texts aren't shown because they can contain names. The city's record page has the details.</li>
-              <li>"Nearby" crime is the police department's area (beat) this building is in. The Seattle average is the average of the city's 51 land beats. Crimes are reported crimes, Dec 2023 – Nov 2026.</li>
-              <li>"Typical rent" is the median gross rent in this ZIP code from the Census Bureau's American Community Survey{rentInfo ? `, ${rentInfo.rent_years}` : ""} (5-year estimates), including utilities. It covers all renters, so new leases usually cost more. It isn't this building's rent.</li>
+              <li>"Nearby" crime is the police department's area (beat) this property is in. The Seattle average is the average of the city's 51 land beats. Crimes are reported crimes, Dec 2023 – Nov 2026.</li>
+              <li>"Typical rent" is the median gross rent in this ZIP code from the Census Bureau's American Community Survey{rentInfo ? `, ${rentInfo.rent_years}` : ""} (5-year estimates), including utilities. It covers all renters, so new leases usually cost more. It isn't this property's rent.</li>
               <li>No landlord, owner or tenant names are shown.</li>
             </ul>
             <p className="rh-note">{back}</p>
