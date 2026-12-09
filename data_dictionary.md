@@ -93,15 +93,16 @@ Building orders; plus untyped records whose description mentions a housing probl
 | `area_name` | Plain name from the neighborhood(s) the beat covers most (Neighborhood Map Atlas), e.g. `Downtown / International District`; `Water` for water beats. Pages show this, never the beat code. Made by `scripts/area_names.py`. |
 | `population_2020` | 2020 Census population: King County blocks whose inside point lies in the beat. All 55 beats hold 753,574 people (2% above Seattle's official 737,015: a few beats reach past the city line). |
 
-## zip_beats.parquet: ZIP code to beat lookup (121 rows)
+## zip_beats.parquet: ZIP code to beat lookup (103 rows)
 
 | Column | Meaning |
 |---|---|
-| `zip`, `beat` | A beat that contains at least one rental in that ZIP. |
-| `rentals`, `units` | How many rentals and units of that ZIP are in that beat. |
+| `zip`, `beat` | A beat counted for that ZIP: it holds at least 5% of the ZIP's rentals, or 10 rentals if that is fewer. |
+| `rentals`, `units`, `buildings` | How many rentals, rental homes and rental buildings of that ZIP are in that beat. |
 
-A ZIP's crime numbers cover **all** of these beats. Beats don't follow ZIP lines, so this reaches beyond
-the ZIP itself.
+A ZIP's crime numbers, ratings and amber outlines cover these beats. Beats don't follow ZIP lines, so
+this reaches beyond the ZIP itself. The 5% rule keeps stray rentals (a ZIP typo, a building on the
+line) from pulling in a far-away beat (DECISIONS.md #32).
 
 ## build_info.parquet: one row
 
@@ -141,9 +142,10 @@ Rent is per ZIP code, never per building. Pages call it "typical rent".
 | Column | Meaning |
 |---|---|
 | `zip` | 5-digit ZIP code. |
-| `rental_homes` | Registered rental homes in the ZIP. Ratings need 500 or more. |
-| `areas` | Number of beats holding the ZIP's rentals (the same beats as the ZIP filter, from zip_beats). |
+| `rental_homes` | Registered rental homes in the ZIP (all of them, from rentals). Ratings need 500 or more. |
+| `areas` | Number of beats counted for the ZIP (zip_beats, the 5% rule). |
 | `population` | 2020 Census population of those beats (whole beats). |
+| `visitor_areas` | How many of those beats are work-and-visit areas: under 6,000 residents and more than twice Seattle's crime per resident. 1 or more = the "workers and visitors" note on the crime ratings (98101, 98104, 98121, 98108 today). |
 | `violent_per_area`, `property_per_area` | Crimes a year in the average one of those beats (rating method a). |
 | `violent_per_1000`, `property_per_1000` | Crimes a year per 1,000 residents of those beats (method b, used on the page). |
 
