@@ -18,6 +18,8 @@ they can contain names and unit numbers). Every record keeps a link to the city'
 | Column | Meaning |
 |---|---|
 | `permit_id` | Rental registration number (RRIO). Several registrations can share one address. |
+| `building_id` | All registrations at one normalized street address (unit letters removed). Condo towers register each unit separately: 1400 HUBBELL PL is 85 registrations, 1 building. 25,609 buildings. |
+| `building_registrations`, `building_units` | Registrations and total units in that building. Use `building_units` for "per 10 units" rates. |
 | `address` | Street address as registered. |
 | `zip` | 5-digit ZIP code. |
 | `zip_source` | `Reported` (from the registration), `Filled from nearest rentals` (missing or invalid in the source; the most common ZIP of the 5 nearest rentals, about 3%), or `Unknown`. |
@@ -25,7 +27,7 @@ they can contain names and unit numbers). Every record keeps a link to the city'
 | `registered_date`, `expires_date` | Registration dates. The source lists only active registrations. |
 | `lat`, `lon` | Location (city geocode). Missing for 71 rentals. |
 | `beat` | SPD beat the rental is inside (point in polygon). Missing for 86. |
-| `complaints_all`, `violations_all` | Housing complaints / violations matched to this rental, all years (since 2003). |
+| `complaints_all`, `violations_all` | Housing complaints / violations matched to this rental's address or parcel point, all years (since 2003). **Registrations at the same building repeat the same records, so never add these up**: summing gives 40,241 complaints, but there are 24,910 distinct ones. Totals count distinct `record_id`s through `rental_records`. |
 | `complaints_3y`, `violations_3y` | The same, opened in the 3 years before the build date. |
 | `last_complaint_date`, `last_violation_date` | Most recent matched record of each kind. |
 | `record_url` | The registration's page on the city's permit portal. |
@@ -42,7 +44,8 @@ Building orders; plus untyped records whose description mentions a housing probl
 | `record_kind` | `Complaint` (a request someone filed: an allegation, or a question) or `Violation` (the city's own enforcement: Notice of Violation, Citation or Unfit Building order). |
 | `record_type` | Complaint, Notice of Violation, Citation or Unfit Building. |
 | `record_categories` | The city's category text, e.g. `Emergency , LandLord/Tenant`; `(none)` when blank. |
-| `matched_by` | `Record type` (the category says housing) or `Description keywords` (category blank; the description mentions heat, mold, pests…). |
+| `matched_by` | `Record type` (the category says housing) or `Description keywords` (category blank; the description mentions heat, mold, pests…). Keywords only decide *whether* a record is about housing, never whether it is a violation. |
+| `included_by_keyword` | True/false version of the same: true for the 19,167 records included because of their description (4,680 of the 6,656 violations). |
 | `problem_type` | What the record is about, from keywords: Heat & hot water; Mold, leaks & moisture; Plumbing & sewage; Pests; Electrical & fire safety; Elevator & access; Doors, windows & security; Structure & repairs; Eviction, notices & rent; Other / not described. Approximate. |
 | `problem_group` | `Living conditions`, `Tenant rights` (eviction, notices, rent) or `Other`. |
 | `is_emergency` | The city tagged it Emergency (e.g. no heat, sewage). |

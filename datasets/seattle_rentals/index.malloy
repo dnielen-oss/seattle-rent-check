@@ -1,0 +1,11 @@
+##! experimental { access_modifiers givens }
+
+##" Should I Rent Here? Seattle: registered rentals, the housing complaints and confirmed violations at their addresses, and reported crime in the police beats around them (Seattle Open Data).
+## dataset { title="Should I Rent Here? Seattle" }
+
+// The export surface: only what is listed here is visible to queries, dashboards and AI tools.
+// The *_table sources and the rental_records link table are deliberately NOT exported.
+import { rentals, housing_records, crime, beats, build_info } from 'rent_here.malloy'
+import { ZIP } from 'givens.malloy'
+
+export { rentals, housing_records, crime, beats, build_info, ZIP }

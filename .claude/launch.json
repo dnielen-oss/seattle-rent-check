@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "dashboard-dev",
+      "runtimeExecutable": "malloyyo",
+      "runtimeArgs": ["dashboard", "dev", "-C", "datasets/seattle_rentals", "--port", "4174"],
+      "port": 4174
+    },
+    {
+      "name": "site",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["-m", "http.server", "8010", "--bind", "127.0.0.1"],
+      "port": 8010
+    }
+  ]
+}

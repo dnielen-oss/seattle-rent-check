@@ -1,0 +1,298 @@
+##! experimental { access_modifiers }
+
+// "Should I Rent Here? Seattle": registered rentals, housing complaints and violations at
+// their addresses, and reported crime in the police beats around them.
+//
+// Built from seven Parquet files (see data_dictionary.md). Key rules, explained in DECISIONS.md:
+//   - A VIOLATION is the city's own finding (record type Case). A COMPLAINT is a request someone
+//     filed: an allegation or a question. Never add the two together as "violations".
+//   - Housing records are counted DISTINCT (count(record_id)). Registrations at the same building
+//     share the building's records, so adding up per-rental counts double counts (+62%).
+//   - Crime is counted by SPD's own beat field, never by map location: a third of violent
+//     offenses have a redacted location. Crime numbers are REPORTED offenses.
+import "storage.malloy"
+
+// ── build_info: one row, the dates of this build ───────────────────────────────────────────
+#" Dates of this data build: when it was built and the date ranges it covers.
+source: build_info is build_info_table include {
+  public:
+    #" Date the data files were built.
+    built_on
+    #" First month of the crime data (36 complete months).
+    crime_first_month
+    #" Last complete month of the crime data.
+    crime_last_month
+    #" Number of complete months of crime data (36): "per year" divides by this / 12.
+    crime_months
+    #" Newest housing record in the data.
+    housing_newest_record
+    #" Newest rental registration in the data.
+    rentals_newest_registration
+}
+
+// ── beats ──────────────────────────────────────────────────────────────────────────────────
+#" Seattle Police Department beats (55): the small patrol areas crime is counted in.
+#(agent) Beat 99 is a catch-all of water and edge areas with almost no rentals.
+source: beats is beats_table include {
+  public:
+    #" Beat code, e.g. B2. The first letter is the sector.
+    beat
+    #" Sector letter (a group of 3 beats).
+    sector
+    #" Police precinct: North, East, South, Southwest or West ('n/a' for beat 99 and one other).
+    precinct
+    #" Area of the beat in square kilometers.
+    area_km2
+    #" Latitude of the beat's center, for labels.
+    center_lat
+    #" Longitude of the beat's center, for labels.
+    center_lon
+    #" Outline of the beat as GeoJSON text (simplified to about 5 m), for the map.
+    shape_geojson
+} extend {
+  primary_key: beat
+}
+
+// ── housing_records ────────────────────────────────────────────────────────────────────────
+#" Housing complaints and violations from Seattle's code compliance records, 2003 to today: what the problem was, when, where, and whether the city confirmed a violation.
+#(agent) One row per city record. record_kind = 'Violation' is a confirmed violation (the city's own Case); 'Complaint' is a request someone filed (an allegation or a question). Never call complaints violations.
+#(agent) problem_type is a keyword guess from the description, which is not in the data (privacy). Treat it as approximate.
+#(agent) These are ALL housing records in Seattle, including addresses that are not registered rentals. For records at registered rentals, query through rentals.
+source: housing_records is housing_records_table include {
+  public:
+    #" City record number. Each record is one complaint or one violation case.
+    record_id
+    #" Complaint (a request someone filed: an allegation or a question) or Violation (the city's own enforcement case: Notice of Violation, Citation or Unfit Building order).
+    record_kind
+    #" City record type: Complaint, Notice of Violation, Citation or Unfit Building.
+    record_type
+    #" The city's category text, e.g. 'Emergency , LandLord/Tenant'; '(none)' when blank.
+    record_categories
+    #" Whether the record was included by its category ('Record type') or because its description mentions a housing problem ('Description keywords').
+    matched_by
+    #" True when included because of its description, not its category. Keywords decide only whether a record is about housing, never whether it is a violation.
+    included_by_keyword
+    #" What the record is about, guessed from keywords: Heat & hot water; Mold, leaks & moisture; Plumbing & sewage; Pests; Electrical & fire safety; Elevator & access; Doors, windows & security; Structure & repairs; Eviction, notices & rent; Other / not described.
+    problem_type
+    #" Living conditions, Tenant rights (eviction, notices, rent) or Other.
+    problem_group
+    #" True when the city tagged the record Emergency (e.g. no heat, sewage).
+    is_emergency
+    #" Date the record was opened.
+    opened_date
+    #" Date of the latest inspection.
+    last_inspection_date
+    #" Result of the latest inspection.
+    last_inspection_result
+    #" Current status of the record, e.g. Completed, Closed, Active.
+    status
+    #" Street address of the problem.
+    address
+    #" 5-digit ZIP code of the problem (filled from nearby rentals when missing; see zip_source).
+    zip
+    #" Reported, Filled from nearest rentals, or Unknown.
+    zip_source
+    #" Latitude of the problem's address.
+    lat
+    #" Longitude of the problem's address.
+    lon
+    #" SPD beat the address is in.
+    beat
+    #" The record's page on the city's permit portal, with the official details.
+    record_url
+} extend {
+  primary_key: record_id
+  join_one: info is build_info on true
+
+  public dimension:
+    #" True for confirmed violations (the city's own enforcement case).
+    is_violation is record_kind = 'Violation'
+    #" True for complaints (requests someone filed).
+    is_complaint is record_kind = 'Complaint'
+    #" Calendar year the record was opened.
+    opened_year is year(opened_date)
+    #" Month the record was opened (first day of the month).
+    opened_month is opened_date.month
+    #" True for records opened in the 3 years before the data was built.
+    is_last_3_years is opened_date > (info.built_on - 3 years)::date
+
+  public measure:
+    #" Number of housing records (complaints + violations), each counted once.
+    record_count is count()
+    #" Number of complaints (requests filed), each counted once.
+    complaint_count is count() { where: record_kind = 'Complaint' }
+    #" Number of confirmed violations (the city's own cases), each counted once.
+    violation_count is count() { where: record_kind = 'Violation' }
+    # percent
+    #" Share of records that are confirmed violations.
+    violation_share is violation_count / nullif(record_count, 0)
+}
+
+// ── rentals ────────────────────────────────────────────────────────────────────────────────
+#" Seattle's registered rental properties (active registrations), with the housing complaints and violations at their address and the police beat they are in.
+#(agent) One row per registration. Condo towers register each unit separately (1400 HUBBELL PL has 85), so a BUILDING (building_id) can hold many registrations. Rank and compare buildings, not registrations.
+#(agent) Count records with complaint_count / violation_count (distinct records through the matches). NEVER sum complaints_all or violations_all: registrations at one building repeat the same records.
+#(agent) "Per 10 units" rates divide distinct records by the units in the selection; a 1-unit house with a few violations gets a high rate, so show the count too.
+source: rentals is rentals_table include {
+  public:
+    #" Rental registration number (RRIO). Several registrations can share one building.
+    permit_id
+    #" Building: all registrations at one normalized street address (unit letters removed). Use it to rank and compare buildings.
+    building_id
+    #" Number of registrations in this building.
+    building_registrations
+    #" Total rental units in this building (all its registrations).
+    building_units
+    #" Street address as registered.
+    address
+    #" 5-digit ZIP code (filled from the 5 nearest rentals when missing; see zip_source).
+    zip
+    #" Reported (from the registration), Filled from nearest rentals, or Unknown.
+    zip_source
+    #" Rental units in this registration.
+    units
+    #" Date the rental was registered.
+    registered_date
+    #" Date the registration expires.
+    expires_date
+    #" Latitude of the rental.
+    lat
+    #" Longitude of the rental.
+    lon
+    #" SPD beat the rental is in.
+    beat
+    #" Complaints at this rental's address or parcel, all years. Repeats across registrations of one building: never sum it.
+    complaints_all
+    #" Confirmed violations at this rental's address or parcel, all years. Repeats across registrations of one building: never sum it.
+    violations_all
+    #" Complaints opened in the last 3 years at this address or parcel. Never sum it.
+    complaints_3y
+    #" Confirmed violations opened in the last 3 years at this address or parcel. Never sum it.
+    violations_3y
+    #" Date of the most recent complaint at this address or parcel.
+    last_complaint_date
+    #" Date of the most recent confirmed violation at this address or parcel.
+    last_violation_date
+    #" The registration's page on the city's permit portal.
+    record_url
+} extend {
+  primary_key: permit_id
+  join_one: beat_info is beats with beat
+
+  // Which housing records belong to this rental: same normalized address, or a different
+  // address at the exact same geocoded point (usually a corner or neighboring address of the
+  // same lot). One record can belong to many registrations.
+  join_many: matched is rental_records_table include {
+    public:
+      #" Same address, or Same parcel point (a different address at the same geocoded point).
+      match
+    public: *
+  } extend {
+    join_one: record is housing_records with record_id
+  } on matched.permit_id = permit_id
+
+  public dimension:
+    // Clicking a building in a table opens its detail page (dashboards/building.malloy),
+    // seeding the BUILDING given with this value.
+    # drill { to=[building] }
+    #" The building (normalized street address). Click it in a table to open the building's page.
+    building is building_id
+    #" True when at least one confirmed violation, in any year, is matched to this rental.
+    has_violation is violations_all > 0
+    #" True when at least one confirmed violation from the last 3 years is matched to this rental.
+    has_violation_3y is violations_3y > 0
+
+  public measure:
+    #" Number of registered rentals (registrations).
+    rental_count is count()
+    #" Number of buildings (distinct normalized addresses).
+    building_count is count(building_id)
+    #" Total rental units, each registration counted once.
+    unit_count is units.sum()
+
+    #" Distinct complaints at these rentals, all years. Each record counts once even when several registrations share it.
+    complaint_count is count(matched.record.record_id) { where: matched.record.record_kind = 'Complaint' }
+    #" Distinct confirmed violations at these rentals, all years. Each record counts once.
+    violation_count is count(matched.record.record_id) { where: matched.record.record_kind = 'Violation' }
+    #" Distinct complaints at these rentals opened in the last 3 years.
+    complaint_count_3y is count(matched.record.record_id) { where: matched.record.record_kind = 'Complaint' and matched.record.is_last_3_years }
+    #" Distinct confirmed violations at these rentals opened in the last 3 years.
+    violation_count_3y is count(matched.record.record_id) { where: matched.record.record_kind = 'Violation' and matched.record.is_last_3_years }
+
+    # number="0.00"
+    #" Complaints (all years) per 10 rental units.
+    complaints_per_10_units is complaint_count * 10 / nullif(unit_count, 0)
+    # number="0.00"
+    #" Confirmed violations (all years) per 10 rental units.
+    violations_per_10_units is violation_count * 10 / nullif(unit_count, 0)
+    # number="0.00"
+    #" Complaints from the last 3 years per 10 rental units.
+    complaints_3y_per_10_units is complaint_count_3y * 10 / nullif(unit_count, 0)
+    # number="0.00"
+    #" Confirmed violations from the last 3 years per 10 rental units.
+    violations_3y_per_10_units is violation_count_3y * 10 / nullif(unit_count, 0)
+
+    #" Rentals (registrations) with at least one confirmed violation, any year.
+    rentals_with_violation is count() { where: violations_all > 0 }
+    #" Buildings with at least one confirmed violation, any year.
+    buildings_with_violation is count(building_id) { where: violations_all > 0 }
+    # percent
+    #" Share of buildings with at least one confirmed violation, any year.
+    building_violation_share is buildings_with_violation / nullif(building_count, 0)
+}
+
+// ── crime ──────────────────────────────────────────────────────────────────────────────────
+#" Reported offenses in Seattle by police beat, month and type (violent, property, other), for the last 36 complete months.
+#(agent) These are REPORTED offenses (one report can list several), not all crime. Counted by SPD's own beat field, which keeps offenses whose map location is redacted (31.6% of violent offenses).
+#(agent) Never map or rank crime by exact location: there is none in this source, on purpose.
+#(agent) For a ZIP code, crime covers the whole police beats that contain the ZIP's rentals, which reach beyond the ZIP. Say "in the police beats covering this ZIP".
+#(agent) Per-year measures divide by the months covered (36) / 12. Simple assault, drugs and fraud are in 'Other', not 'Violent'.
+source: crime is crime_table include {
+  public:
+    #" SPD beat recorded on the offense. 'Unknown' when blank; 'OOJ' = outside SPD's jurisdiction.
+    beat
+    #" Month the offense happened (first day of the month).
+    offense_month
+    #" Violent, Property or Other (SPD's Offense Category).
+    crime_type
+    #" Kind of offense, e.g. Aggravated Assault, Robbery, Larceny-Theft, Burglary.
+    offense_sub_category
+  internal: crime_row_id, offenses, offenses_no_location
+} extend {
+  primary_key: crime_row_id
+  join_one: info is build_info on true
+  join_one: beat_info is beats with beat
+  // ZIP codes whose rentals are in this beat (zip_beats). A beat can belong to several ZIPs;
+  // counts stay correct because offenses.sum() counts each crime row once.
+  join_many: zips is zip_beats_table include {
+    public:
+      #" A ZIP code with rentals in this beat.
+      zip
+    internal: *
+  } on zips.beat = beat
+
+  public dimension:
+    #" Calendar year of the offense month.
+    offense_year is year(offense_month)
+
+  public measure:
+    #" Number of reported offenses (all types).
+    offense_count is offenses.sum()
+    #" Number of reported violent offenses (homicide, rape, robbery, aggravated assault).
+    violent_count is offenses.sum() { where: crime_type = 'Violent' }
+    #" Number of reported property offenses (theft, burglary, car theft, arson…).
+    property_count is offenses.sum() { where: crime_type = 'Property' }
+    #" Number of other reported offenses (simple assault, drugs, fraud, trespass, not-a-crime reports…).
+    other_count is offenses.sum() { where: crime_type = 'Other' }
+    #" Offenses whose map location is redacted or missing (still counted here, by beat).
+    no_location_count is offenses_no_location.sum()
+    # number="#,##0"
+    #" Reported offenses per year (all types).
+    offenses_per_year is offenses.sum() * 12 / max(info.crime_months)
+    # number="#,##0"
+    #" Reported violent offenses per year.
+    violent_per_year is violent_count * 12 / max(info.crime_months)
+    # number="#,##0"
+    #" Reported property offenses per year.
+    property_per_year is property_count * 12 / max(info.crime_months)
+}

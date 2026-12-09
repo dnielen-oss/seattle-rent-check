@@ -1,0 +1,19 @@
+##! experimental { access_modifiers givens }
+
+// Dashboard filters. Each given becomes a control; an empty filter (f'') means "all".
+import "rent_here.malloy"
+
+given:
+  # label="ZIP code" control=select suggest { query=zip_suggest dimension=zip }
+  ZIP :: filter<string> is f''
+  // Set by clicking a building (# drill on rentals.building); used by the building page.
+  # label="Building (address)"
+  BUILDING :: filter<string> is f''
+
+#" ZIP codes, the ones with the most rentals first.
+query: zip_suggest is rentals -> {
+  where: zip is not null
+  group_by: zip
+  aggregate: rental_count
+  order_by: rental_count desc
+}

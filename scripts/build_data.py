@@ -143,12 +143,14 @@ SELECT h.recordnum AS record_id,
        recordtype AS record_type,
        coalesce(recordtypedesc, '(none)') AS record_categories,
        CASE WHEN by_type THEN 'Record type' ELSE 'Description keywords' END AS matched_by,
+       NOT by_type AS included_by_keyword,
        problem_type,
        CASE WHEN problem_type = 'Eviction, notices & rent' THEN 'Tenant rights'
             WHEN problem_type = 'Other / not described' THEN 'Other'
             ELSE 'Living conditions' END AS problem_group,
        coalesce(recordtypedesc, '') ILIKE '%Emergency%' AS is_emergency,
-       opened_date, last_inspection_date, lastinspresult AS last_inspection_result,
+       opened_date::DATE AS opened_date, last_inspection_date::DATE AS last_inspection_date,
+       lastinspresult AS last_inspection_result,
        statuscurrent AS status,
        originaladdress1 AS address, zip, zip_source, lat, lon, b.beat,
        '{RECORD_URL}' || h.recordnum AS record_url
@@ -184,7 +186,13 @@ WITH c AS (
     max(h.opened_date) FILTER (WHERE h.record_kind = 'Complaint') last_complaint_date,
     max(h.opened_date) FILTER (WHERE h.record_kind = 'Violation') last_violation_date
   FROM rental_records l JOIN housing_records h USING (record_id) GROUP BY 1)
-SELECT r.permitnum AS permit_id, r.address, r.zip, r.zip_source, r.units,
+SELECT r.permitnum AS permit_id,
+       -- building = all registrations at one normalized street address (condo towers register
+       -- each unit separately: 1400 HUBBELL PL has 85 registrations)
+       coalesce(r.addr_key, r.permitnum) AS building_id,
+       count(*) OVER (PARTITION BY coalesce(r.addr_key, r.permitnum))::INT AS building_registrations,
+       sum(r.units) OVER (PARTITION BY coalesce(r.addr_key, r.permitnum))::INT AS building_units,
+       r.address, r.zip, r.zip_source, r.units,
        r.registered_date, r.expires_date, r.lat, r.lon, r.beat,
        coalesce(c.complaints_all, 0) complaints_all, coalesce(c.violations_all, 0) violations_all,
        coalesce(c.complaints_3y, 0) complaints_3y, coalesce(c.violations_3y, 0) violations_3y,
@@ -199,7 +207,7 @@ m = TODAY.year * 12 + (TODAY.month - 1)
 first_month = date((m - 36) // 12, (m - 36) % 12 + 1, 1)
 this_month = date(TODAY.year, TODAY.month, 1)
 con.sql(f"""
-CREATE TABLE crime AS
+CREATE TABLE crime_agg AS
 SELECT CASE WHEN beat IS NULL OR beat IN ('', '-') THEN 'Unknown' ELSE beat END AS beat,
        date_trunc('month', CAST(offense_date AS TIMESTAMP))::DATE AS offense_month,
        CASE offense_category WHEN 'VIOLENT CRIME' THEN 'Violent'
@@ -211,6 +219,7 @@ SELECT CASE WHEN beat IS NULL OR beat IN ('', '-') THEN 'Unknown' ELSE beat END 
 FROM '{RAW}/crime.parquet'
 WHERE CAST(offense_date AS DATE) >= DATE '{first_month}' AND CAST(offense_date AS DATE) < DATE '{this_month}'
 GROUP BY ALL ORDER BY ALL""")
+con.sql("CREATE TABLE crime AS SELECT row_number() OVER ()::INT AS crime_row_id, * FROM crime_agg")
 
 # --------------------------------------------------------------------------- beats + zip_beats
 con.sql(f"""
@@ -234,6 +243,7 @@ CREATE TABLE build_info AS
 SELECT DATE '{TODAY}' AS built_on,
        (SELECT min(offense_month) FROM crime) AS crime_first_month,
        (SELECT max(offense_month) FROM crime) AS crime_last_month,
+       (SELECT count(DISTINCT offense_month) FROM crime)::INT AS crime_months,
        (SELECT max(opened_date) FROM housing_records) AS housing_newest_record,
        (SELECT max(registered_date) FROM rentals) AS rentals_newest_registration""")
 

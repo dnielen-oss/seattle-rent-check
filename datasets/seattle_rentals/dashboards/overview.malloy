@@ -1,0 +1,19 @@
+##! experimental { access_modifiers givens }
+
+// MAIN PAGE (minimal version for the drill test; the full page comes in Stage 4).
+import "../rent_here.malloy"
+import "../givens.malloy"
+
+#" Registered rental buildings with the most confirmed violations per 10 units.
+# artifact { title="Should I Rent Here? Seattle" }
+query: overview is rentals -> {
+  where: zip ~ $ZIP
+  group_by: building, zip
+  aggregate:
+    building_units is max(building_units)
+    violation_count
+    violations_per_10_units
+    complaint_count
+  order_by: violations_per_10_units desc, violation_count desc
+  limit: 300
+}

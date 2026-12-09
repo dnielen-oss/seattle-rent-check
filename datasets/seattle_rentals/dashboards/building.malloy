@@ -1,0 +1,20 @@
+##! experimental { access_modifiers givens }
+
+// BUILDING DETAIL PAGE (minimal version for the drill test). Opened by clicking a building.
+import "../rent_here.malloy"
+import "../givens.malloy"
+
+#" Housing complaints and confirmed violations at one building, with links to the city's records.
+# artifact { title="Building details" }
+query: building is rentals -> {
+  where: building_id ~ $BUILDING
+  group_by:
+    record_kind is matched.record.record_kind
+    opened is matched.record.opened_date
+    problem is matched.record.problem_type
+    status is matched.record.status
+    # link
+    city_record is matched.record.record_url
+  where: matched.record.record_id is not null
+  order_by: opened desc
+}
