@@ -700,3 +700,43 @@ The main page has 4 steps; Housing, Crime and Rentals each have their own 4.
 - Seattle, last 3 years: mold 185 (30.3%), heat 85 (13.9%), eviction notices 75 (12.3%).
 - 98103: violent and property crime "Lower"; violations 3.38 per 1,000 homes, "Higher" among the 23 ZIPs.
 - Banned words: none visible outside About on any page. Console: no errors.
+
+## 34. Main map: two clear control rows, property dots, and a complaint glow
+
+**Controls.** "Show: Both / Crime / Housing problems / Rent" mixed two questions: crime and rent both
+color the areas, and "Both" sat next to four options. It is replaced by two rows:
+- **"Color areas by: Crime / Rent / Plain map"**: crime keeps its Violent / Property switch.
+- **"Housing problems: Show / Hide"**: with the Violations / Complaints switch.
+
+Each legend shows only when its layer is on the map. Housing problems can now show on top of rent too.
+No other map used the old control: the Explore maps each show one thing.
+
+**Dots instead of 250 m squares.**
+- **What a dot is:** one dot per rental property with at least one violation in the period. It
+  follows the ZIP, building size and years filters.
+- **Look:** dot size grows with the square root of its violations (4 to 18 px), so one big building
+  can't hide its neighbors and dots stay small when zoomed out. They are housing green with a white
+  outline. Map dots can't have a stroke, so the outline is a white dot 3 px larger underneath. The
+  legend reads "Dot size: number of violations".
+- **Hover:** address, violations, complaints and the most common violation type.
+- **Click:** opens the property's page.
+
+**5,000-row limit: dots for violations, a glow for complaints.** Properties with a record:
+
+| | Last 3 years | Since 2003 |
+|---|---|---|
+| Violations | 477 | 1,986 |
+| Complaints | 3,593 | 6,705 |
+
+Violation dots fit in both periods. Complaints break the limit since 2003, and 3,600 dots would cover
+the map in the last 3 years anyway. So complaints are always a smooth glow (Plotly `densitymap`),
+weighted by complaints and built from the 250 m block counts (1,316 blocks, last 3 years). Using one
+look for complaints in both periods keeps the switch predictable.
+
+**List beside the map.** With a ZIP picked, "Most violent crime" lists the areas around that ZIP
+("Most violent crime around 98101"), not the citywide top 5.
+
+**Checked** in DuckDB:
+- Dots: 477 citywide and 17 in 98101, last 3 years (the card's "17 buildings" agrees); 1,986 since 2003.
+- 800 Seneca St: 7 violations, 104 complaints; most common: Structure & repairs (2 of 7).
+- Clicking its dot opens its page. Banned words: none visible outside About. Console: no errors.

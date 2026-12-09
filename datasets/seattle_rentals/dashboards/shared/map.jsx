@@ -58,8 +58,11 @@ export function SafeMap({ traces, view, height, viewKey, onHover, onClick, ariaL
     // An empty point layer keeps the map (and its style) in place even before any shape has data;
     // without a map-type trace Plotly would draw ordinary chart axes instead.
     const anchor = { type: "scattermap", lat: [], lon: [], hoverinfo: "skip", showlegend: false };
-    const data = [anchor, ...traces.filter((t) => t.locations && t.locations.length)
-      .map((t) => ({ type: "choroplethmap", below: "", featureidkey: "id", showscale: false, ...t }))];
+    // Shaded areas (choroplethmap, by feature id) or point layers (scattermap dots, densitymap glow,
+    // by lat/lon; their id for hover and click is in customdata).
+    const data = [anchor, ...traces.filter((t) => (t.locations && t.locations.length) || (t.lat && t.lat.length))
+      .map((t) => (t.type === "scattermap" || t.type === "densitymap" ? { showlegend: false, ...t }
+        : { type: "choroplethmap", below: "", featureidkey: "id", showscale: false, ...t }))];
     queue.current = queue.current.then(async () => {
       if (!created.current) {
         await Plotly.newPlot(el, [anchor], layout, config);
@@ -71,12 +74,14 @@ export function SafeMap({ traces, view, height, viewKey, onHover, onClick, ariaL
         };
         el.on("plotly_hover", (e) => {
           const p = e && e.points && e.points[0];
-          hover.current && hover.current(p ? p.location : null, at(e), p ? p.data.name : null);
+          const id = p ? (p.location != null ? p.location : p.customdata) : null;
+          hover.current && hover.current(id != null ? id : null, at(e), p ? p.data.name : null);
         });
         el.on("plotly_unhover", () => hover.current && hover.current(null));
         el.on("plotly_click", (e) => {
           const p = e && e.points && e.points[0];
-          if (p && click.current) click.current(p.location, p.data.name);
+          const id = p ? (p.location != null ? p.location : p.customdata) : null;
+          if (id != null && click.current) click.current(id, p.data.name);
         });
       }
       await styleReady(el);

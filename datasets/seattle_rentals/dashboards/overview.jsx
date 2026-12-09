@@ -57,7 +57,14 @@ function AtAGlance({ h, city, crime, cityAvg, zip, zipBeats, recent, rent, rentM
 
 // ── The combined map ─────────────────────────────────────────────────────────────────────────
 function NeighborhoodMap({ givens, zip, zipBeats, beats, water, recent, cityAvg, answer, rents, zipShapes, seattleRent, housingKind, setHousingKind, zipRates, zipProbs, zipHomes }) {
-  const [layers, setLayers] = useUrlState("layers", "both");
+  // Two control rows: what colors the areas (crime, rent or nothing), and whether housing problems show.
+  const [colorBy, setColorBy] = useUrlState("color", "crime");
+  const [houses, setHouses] = useUrlState("problems", "show");
+  const goTo = useGoTo();
+  // One dot per property with a violation (dots_*: 477 / 1,986 rows); complaints are a glow from the
+  // 250 m block counts (heat_cells_*), because 3,593 / 6,705 properties had one (DECISIONS.md #34).
+  const dotsQ = useQuery({ query: recent ? "dots_3y" : "dots_all", givens });
+  const dots = dotsQ.rows || [];
   const [crimeKind, setCrimeKind] = useUrlState("crime", "violent");
   const cellsQ = useQuery({ query: recent ? "heat_cells_3y" : "heat_cells_all", givens });
   const [hover, setHover] = useState(null);
@@ -66,8 +73,8 @@ function NeighborhoodMap({ givens, zip, zipBeats, beats, water, recent, cityAvg,
   const isZipId = (id) => /^\d{5}$/.test(String(id || ""));
   const fid = (id) => (isZipId(id) ? `zip:${id}` : id); // map feature id
   const cells = cellsQ.rows || [];
-  const showRent = layers === "rent";
-  const showCrime = layers === "both" || layers === "crime", showHousing = layers === "both" || layers === "housing";
+  const showRent = colorBy === "rent", showCrime = colorBy === "crime", showHousing = houses !== "hide";
+  const showDots = showHousing && housingKind !== "complaint", showGlow = showHousing && housingKind === "complaint";
   const rentBy = useMemo(() => new Map(rents.map((r) => [r.zip, r])), [rents]);
   const rentZips = useMemo(() => zipShapes.filter((s) => rentBy.has(s.zip) && !rentIsApprox(rentBy.get(s.zip).median_rent, rentBy.get(s.zip).rent_moe)), [zipShapes, rentBy]);
   const approxZips = useMemo(() => zipShapes.filter((s) => rentBy.has(s.zip) && rentIsApprox(rentBy.get(s.zip).median_rent, rentBy.get(s.zip).rent_moe)), [zipShapes, rentBy]);
@@ -80,6 +87,10 @@ function NeighborhoodMap({ givens, zip, zipBeats, beats, water, recent, cityAvg,
   const shown = useMemo(() => cells.filter((r) => Number(r[hField]) > 0), [cells, hField]);
   const cMax = beats.reduce((m, r) => Math.max(m, Number(r[cField])), 0);
   const hMax = shown.reduce((m, r) => Math.max(m, Number(r[hField])), 0);
+  // Dot size grows with the number of violations (square root, so one big building can't hide the rest).
+  const dotSize = (n) => Math.min(18, 4 + 2.6 * Math.sqrt(Number(n)));
+  const vMax = dots.reduce((m, r) => Math.max(m, Number(r.violations)), 0);
+  const byDot = useMemo(() => new Map(dots.map((r) => [`dot:${r.building}`, r])), [dots]);
   const propertyAvg = average(beats.map((b) => b.property_per_year));
 
   const geo = useMemo(() => {
@@ -117,17 +128,29 @@ function NeighborhoodMap({ givens, zip, zipBeats, beats, water, recent, cityAvg,
       t.push({ name: "picked", geojson: geo, locations: [...picked], z: [...picked].map(() => 0),
         colorscale: [[0, "rgba(0,0,0,0)"], [1, "rgba(0,0,0,0)"]], marker: { line: { width: 3.5, color: C.picked } }, hoverinfo: "skip" });
     }
-    if (showHousing) {
-      t.push({ name: "squares", geojson: geo, locations: shown.map(cellKey), z: shown.map((r) => Number(r[hField])),
-        zmin: 0, zmax: Math.max(1, hMax), colorscale: housingKind === "violation" ? VIOLATION_SCALE : COMPLAINT_SCALE,
-        marker: { opacity: 0.85, line: { width: 0.5, color: "#ffffff" } }, hoverinfo: "none" });
+    if (showGlow && shown.length) {
+      // Complaints: a smooth glow from the block counts, weighted by complaints.
+      t.push({ type: "densitymap", name: "glow", lat: shown.map((r) => Number(r.lat_cell) + CELL_LAT / 2),
+        lon: shown.map((r) => Number(r.lon_cell) + CELL_LON / 2), z: shown.map((r) => Number(r.complaint_count)),
+        radius: 14, zmin: 0, zmax: Math.max(4, hMax * 0.6), showscale: false, hoverinfo: "skip",
+        colorscale: [[0, "rgba(44,154,121,0)"], [0.25, "rgba(44,154,121,0.30)"], [0.6, "rgba(31,128,99,0.60)"], [1, "rgba(13,95,71,0.85)"]] });
+    }
+    if (showDots && dots.length) {
+      // Violations: one dot per property. A white dot underneath, 3 px larger, is the outline
+      // (map dots can't have a stroke), so they stand out on the crime shading.
+      const lat = dots.map((r) => Number(r.dot_lat)), lon = dots.map((r) => Number(r.dot_lon));
+      t.push({ type: "scattermap", name: "dot-outline", lat, lon, mode: "markers", hoverinfo: "skip",
+        marker: { size: dots.map((r) => dotSize(r.violations) + 3), color: "#ffffff", opacity: 0.95 } });
+      t.push({ type: "scattermap", name: "dots", lat, lon, mode: "markers", hoverinfo: "none",
+        customdata: dots.map((r) => `dot:${r.building}`),
+        marker: { size: dots.map((r) => dotSize(r.violations)), color: C.violation, opacity: 0.9 } });
     }
     if (focus && focus !== pick) t.push({ name: "focus", geojson: geo, locations: [fid(focus)], z: [0],
       colorscale: [[0, "rgba(11,37,69,0.10)"], [1, "rgba(11,37,69,0.10)"]], marker: { line: { width: 3, color: C.navy } }, hoverinfo: "skip" });
     if (pick) t.push({ name: "pick", geojson: geo, locations: [fid(pick)], z: [0],
       colorscale: [[0, "rgba(230,159,0,0.10)"], [1, "rgba(230,159,0,0.10)"]], marker: { line: { width: 4, color: C.picked } }, hoverinfo: "skip" });
     return t;
-  }, [geo, beats, water, cells, shown, picked, showCrime, showHousing, showRent, rentZips, approxZips, cField, hField, cMax, hMax, housingKind, zip, pick, focus]);
+  }, [geo, beats, water, cells, shown, picked, showCrime, showHousing, showRent, rentZips, approxZips, cField, hField, cMax, hMax, housingKind, zip, pick, focus, showDots, showGlow, dots]);
 
   // Open on Seattle's city limits; with a ZIP picked, on that ZIP's housing squares.
   const pickShape = useMemo(() => {
@@ -167,6 +190,16 @@ function NeighborhoodMap({ givens, zip, zipBeats, beats, water, recent, cityAvg,
   const cardFor = (id) => {
     if (!id) return null;
     if (String(id).startsWith("zip:")) return zipCard(String(id).slice(4));
+    if (String(id).startsWith("dot:")) {
+      const d = byDot.get(id);
+      if (!d) return null;
+      const tt = Array.isArray(d.top_type) && d.top_type[0] ? d.top_type[0].problem : null;
+      return <><b>{titleAddress(d.building)}</b>{d.zip_code ? <span style={{ color: C.sub }}> · {d.zip_code}</span> : null}<br />
+        <span style={{ color: C.violation, fontWeight: 600 }}>{plural(d.violations, "violation")}</span>,{" "}
+        <span style={{ color: C.complaintText, fontWeight: 600 }}>{plural(d.complaints, "complaint")}</span> ({when})<br />
+        {tt ? <>Most common: {tt}<br /></> : null}
+        <span style={{ color: C.sub }}>Click to open its record.</span></>;
+    }
     const b = byBeat.get(id), c = byCell.get(id), w = water.find((r) => r.beat === id);
     if (c) return <><b>This block</b> ({when})<br />
       <span style={{ color: C.violation, fontWeight: 600 }}>{plural(c.violation_count, "violation")}</span>,{" "}
@@ -189,10 +222,10 @@ function NeighborhoodMap({ givens, zip, zipBeats, beats, water, recent, cityAvg,
       .sort((a, b) => b.median_rent - a.median_rent).slice(0, 5)
       .map((r) => { const m = mostlyText(zipProbs, r.zip, housingKind); return { id: r.zip, title: r.zip, sub: `$${fmt(r.median_rent)} a month${m ? ` · ${kWord}s ${m}` : ""}` }; });
   } else if (showCrime) {
-    listLabel = `Most ${crimeKind} crime`;
-    listItems = [...beats].sort((a, b) => Number(b[cField]) - Number(a[cField])).slice(0, 5)
+    listLabel = zip ? `Most ${crimeKind} crime around ${zip}` : `Most ${crimeKind} crime`;
+    listItems = [...beats].filter((b) => !zip || picked.has(b.beat)).sort((a, b) => Number(b[cField]) - Number(a[cField])).slice(0, 5)
       .map((b) => ({ id: b.beat, title: b.area_name, sub: `${fmt(b[cField])} a year` }));
-  } else {
+  } else if (showHousing) {
     listLabel = `Most ${kWord}s`; listIsZip = true;
     listItems = [...rateBy.entries()].filter(([, v]) => v.rate != null).sort((a, b) => b[1].rate - a[1].rate).slice(0, 5)
       .map(([z, v]) => { const m = mostlyText(zipProbs, z, housingKind); return { id: z, title: z, sub: `${fmt1(v.rate)} per 1,000 homes${m ? ` · ${m}` : ""}` }; });
@@ -210,9 +243,10 @@ function NeighborhoodMap({ givens, zip, zipBeats, beats, water, recent, cityAvg,
       <div style={{ display: "grid", gridTemplateColumns: `minmax(0, ${MAP_W}px) minmax(280px, 1fr)`, gap: 20, alignItems: "start" }}>
         <div style={{ position: "relative" }} onMouseLeave={() => setHover(null)}>
           <SafeMap traces={traces} view={view} height={MAP_H} viewKey={`map-${zip || "all"}-${showRent ? "rent" : "near"}-${pick || "nopick"}-${cells.length ? "data" : "wait"}`}
-                   ariaLabel={showRent ? "Map of typical rent by ZIP code" : `Map of ${zip ? `ZIP ${zip}` : "Seattle"}: crime by area, with squares for housing problems`}
+                   ariaLabel={`Map of ${zip ? `ZIP ${zip}` : "Seattle"}: ${showRent ? "typical rent by ZIP code" : showCrime ? "crime by area" : "plain map"}${showDots ? ", with a dot for each rental property with a violation" : showGlow ? ", with a glow where complaints are" : ""}`}
                    onHover={(id, pos) => setHover(id ? { id, pos } : null)}
                    onClick={(id) => {
+                     if (String(id).startsWith("dot:")) { const d = byDot.get(id); if (d) goTo("building", buildingGivens(d.building)); return; }
                      const item = String(id).startsWith("zip:") ? String(id).slice(4) : byBeat.has(id) ? id : null;
                      if (item) setPick(item === pick ? "" : item); // details show in the selection panel
                    }} />
@@ -222,44 +256,68 @@ function NeighborhoodMap({ givens, zip, zipBeats, beats, water, recent, cityAvg,
         </div>
         <div style={{ display: "grid", gap: 16 }}>
           <div>
-            <div className="rh-flabel">Show</div>
-            <Switch label="Show" value={layers} onChange={setLayers} options={[["both", "Both"], ["crime", "Crime"], ["housing", "Housing problems"], ["rent", "Rent"]]} />
-          </div>
-          {showRent ? (
-            <div>
-              <div className="rh-flabel">Typical rent a month</div>
-              <div style={{ height: 12, width: 240, borderRadius: 3, marginTop: 10, background: `linear-gradient(90deg, ${RENT_LIGHT}, #6F8DB8, ${C.navy})`, opacity: 0.8 }} />
-              <div style={{ display: "flex", justifyContent: "space-between", width: 240, fontSize: 12, color: C.sub }}>
-                <span>${fmt(rMin)}</span><span>${fmt(rMax)}</span>
+            <div className="rh-flabel">Color areas by</div>
+            <Switch label="Color areas by" value={colorBy} onChange={setColorBy} options={[["crime", "Crime"], ["rent", "Rent"], ["plain", "Plain map"]]} />
+            {showCrime ? (
+              <div style={{ marginTop: 10 }}>
+                <Switch label="Crime" value={crimeKind} onChange={setCrimeKind} options={[["violent", "Violent"], ["property", "Property"]]} />
+                <div style={{ height: 12, width: 240, borderRadius: 3, marginTop: 10, background: gradient("#FBF4F8", "#A24F8A"), opacity: 0.8 }} />
+                <div style={{ display: "flex", justifyContent: "space-between", width: 240, fontSize: 12, color: C.sub }}>
+                  <span>0</span><span>{rounded(cMax)} {crimeKind} crimes a year</span>
+                </div>
               </div>
-              {approxZips.length ? <div style={{ marginTop: 8 }}><Swatch color="#D5D9E0" label="Approximate rent (wide margin)" /></div> : null}
-              <p className="rh-note" style={{ marginTop: 8 }}>Rent is known per ZIP code, not per building.</p>
-            </div>
-          ) : null}
-          <div style={{ opacity: showCrime ? 1 : 0.45, display: showRent ? "none" : "block" }}>
-            <div className="rh-flabel">Crime</div>
-            <Switch label="Crime" value={crimeKind} onChange={setCrimeKind} options={[["violent", "Violent"], ["property", "Property"]]} />
-            <div style={{ height: 12, width: 240, borderRadius: 3, marginTop: 10, background: gradient("#FBF4F8", "#A24F8A"), opacity: 0.8 }} />
-            <div style={{ display: "flex", justifyContent: "space-between", width: 240, fontSize: 12, color: C.sub }}>
-              <span>0</span><span>{rounded(cMax)} a year</span>
-            </div>
+            ) : null}
+            {showRent ? (
+              <div style={{ marginTop: 10 }}>
+                <div style={{ height: 12, width: 240, borderRadius: 3, background: `linear-gradient(90deg, ${RENT_LIGHT}, #6F8DB8, ${C.navy})`, opacity: 0.8 }} />
+                <div style={{ display: "flex", justifyContent: "space-between", width: 240, fontSize: 12, color: C.sub }}>
+                  <span>${fmt(rMin)}</span><span>${fmt(rMax)} a month</span>
+                </div>
+                {approxZips.length ? <div style={{ marginTop: 6 }}><Swatch color="#D5D9E0" label="Approximate rent (wide margin)" /></div> : null}
+                <p className="rh-note" style={{ marginTop: 6 }}>Rent is known per ZIP code, not per building.</p>
+              </div>
+            ) : null}
           </div>
-          <div style={{ opacity: showHousing ? 1 : 0.45, display: showRent ? "none" : "block" }}>
-            <div className="rh-flabel">Housing</div>
-            <Switch label="Housing" value={housingKind} onChange={setHousingKind} options={[["violation", "Violations"], ["complaint", "Complaints"]]} />
-            <div style={{ height: 12, width: 240, borderRadius: 3, marginTop: 10, background: housingKind === "violation" ? gradient("#BFE5D6", C.violation) : gradient("#DDF1E8", "#2C9A79") }} />
-            <div style={{ display: "flex", justifyContent: "space-between", width: 240, fontSize: 12, color: C.sub }}>
-              <span>1</span><span>{fmt(hMax)} per block</span>
-            </div>
+          <div>
+            <div className="rh-flabel">Housing problems</div>
+            <Switch label="Housing problems" value={showHousing ? "show" : "hide"} onChange={setHouses} options={[["show", "Show"], ["hide", "Hide"]]} />
+            {showHousing ? (
+              <div style={{ marginTop: 10 }}>
+                <Switch label="Housing" value={housingKind} onChange={setHousingKind} options={[["violation", "Violations"], ["complaint", "Complaints"]]} />
+                {showDots ? (
+                  <div style={{ marginTop: 10 }}>
+                    <div style={{ fontSize: 12.5, color: C.text, fontWeight: 600 }}>Dot size: number of violations</div>
+                    <div style={{ display: "flex", alignItems: "center", gap: 14, marginTop: 6, fontSize: 12, color: C.sub }}>
+                      {[1, Math.max(2, Math.round(vMax / 3)), Math.max(3, vMax)].filter((n, k, a) => a.indexOf(n) === k).map((n) => (
+                        <span key={n} style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                          <span style={{ width: dotSize(n), height: dotSize(n), borderRadius: "50%", background: C.violation, boxShadow: "0 0 0 1.5px #fff, 0 0 0 2.5px #C9D4E3" }} />{n}
+                        </span>
+                      ))}
+                    </div>
+                    <p className="rh-note" style={{ marginTop: 6 }}>One dot per rental property with a violation, {when}. Click a dot to open its record.</p>
+                  </div>
+                ) : (
+                  <div style={{ marginTop: 10 }}>
+                    <div style={{ height: 12, width: 240, borderRadius: 3, background: "linear-gradient(90deg, rgba(44,154,121,0.1), rgba(31,128,99,0.6), rgba(13,95,71,0.9))" }} />
+                    <div style={{ display: "flex", justifyContent: "space-between", width: 240, fontSize: 12, color: C.sub }}>
+                      <span>Fewer complaints</span><span>More</span>
+                    </div>
+                    <p className="rh-note" style={{ marginTop: 6 }}>A glow where complaints at rentals are, {when}. Too many properties for one dot each.</p>
+                  </div>
+                )}
+              </div>
+            ) : null}
           </div>
           <div style={{ display: "grid", gap: 6 }}>
             {zip ? <Swatch color="transparent" border={C.picked} label={showRent ? `ZIP ${zip}` : `Areas around ${zip}`} /> : null}
             <Swatch color={C.water} label="Water" />
           </div>
-          <div>
-            <div className="rh-flabel">{listLabel}</div>
-            <RankedList label={listLabel} items={listItems} isZip={listIsZip} pick={pick} setPick={setPick} setFocus={setFocus} />
-          </div>
+          {listItems.length ? (
+            <div>
+              <div className="rh-flabel">{listLabel}</div>
+              <RankedList label={listLabel} items={listItems} isZip={listIsZip} pick={pick} setPick={setPick} setFocus={setFocus} />
+            </div>
+          ) : null}
           <div className="rh-note" style={{ marginTop: 0 }}>Click an area or list item: the panel at the top shows its details. Use + and − to zoom.</div>
         </div>
       </div>
@@ -390,7 +448,8 @@ function About({ dates }) {
         <li><b>"Since 2003"</b> includes years before the city recorded landlord-tenant complaints (2016–2017), so older complaint counts are lower.</li>
         <li><b>Per 1,000 homes</b> divides by the number of rental units, so big and small areas compare fairly.</li>
         <li><b>Most common</b> on the violation cards follows the filters (ZIP code, building size, years). Shares are of all violations, including ones without a clear type.</li>
-        <li><b>The map's squares</b> are blocks about 250 m (800 ft) wide. They show complaints and violations at registered rental buildings, so they follow the building size filter.</li>
+        <li><b>The map's dots</b> are rental properties with at least one violation in the period, one dot each; bigger dots had more violations. They follow the ZIP code, building size and years filters. Complaints are shown as a glow instead: too many properties had one for a dot each. The glow is built from complaints counted in blocks about 250 m (800 ft) wide.</li>
+        <li><b>Color areas by</b> shades the police areas by crime, or the ZIP codes by typical rent. "Plain map" shows only the streets.</li>
         <li><b>Building size</b>: houses have 1 rental home, small buildings 2–19, large buildings 20 or more. All registered rentals are homes.</li>
         <li><b>Approximate rent</b>: where the Census margin of error is more than 10% of the rent, the rent shows "± $X (approximate)". These ZIP codes are gray on the rent map and left out of rent rankings.</li>
         <li><b>Typical rent</b> is the median gross rent from the Census Bureau's American Community Survey, {dates ? dates.rent_years : "2020–2024"} (5-year estimates): half of renters pay more, half less, including utilities. It covers all renters, not only people who just moved, so new leases usually cost more. ZIP codes use the Census's ZIP code areas (ZCTAs), which closely match ZIP codes.</li>

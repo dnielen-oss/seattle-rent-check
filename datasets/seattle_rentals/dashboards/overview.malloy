@@ -214,3 +214,49 @@ query: panel_areas is crime -> {
   group_by: beat, area_name is beat_info.area_name, population is beat_info.population_2020
   aggregate: violent_per_year, property_per_year
 }
+
+// ── Property dots on the main map ────────────────────────────────────────────────────────────
+// One row per rental property with at least one violation in the period (follows the ZIP and
+// building size filters): where it is, its violations and complaints, and its most common violation
+// type. 477 properties in the last 3 years, 1,986 since 2003: under the 5,000-row limit. Complaints
+// (3,593 / 6,705 properties) are drawn as a glow from heat_cells_* instead (DECISIONS.md #34).
+query: dots_3y is sel_rentals -> {
+  where: lat is not null
+  group_by: building
+  aggregate:
+    dot_lat is max(lat)
+    dot_lon is max(lon)
+    zip_code is max(zip)
+    violations is violation_count_3y
+    complaints is complaint_count_3y
+  having: violation_count_3y > 0
+  nest: top_type is {
+    where: matched.record.record_kind = 'Violation' and matched.record.is_last_3_years and matched.record.problem_type != 'Other / not described'
+    group_by: problem is matched.record.problem_type
+    aggregate: n is violation_count_3y
+    order_by: n desc, problem
+    limit: 1
+  }
+  order_by: violations desc
+  limit: 5000
+}
+query: dots_all is sel_rentals -> {
+  where: lat is not null
+  group_by: building
+  aggregate:
+    dot_lat is max(lat)
+    dot_lon is max(lon)
+    zip_code is max(zip)
+    violations is violation_count
+    complaints is complaint_count
+  having: violation_count > 0
+  nest: top_type is {
+    where: matched.record.record_kind = 'Violation' and matched.record.problem_type != 'Other / not described'
+    group_by: problem is matched.record.problem_type
+    aggregate: n is violation_count
+    order_by: n desc, problem
+    limit: 1
+  }
+  order_by: violations desc
+  limit: 5000
+}
