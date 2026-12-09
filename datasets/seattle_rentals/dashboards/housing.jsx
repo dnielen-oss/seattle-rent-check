@@ -1,30 +1,54 @@
-import React from "react";
+import React, { useMemo } from "react";
 import { useUrlState } from "@malloyyo/dashboard";
-import { C, PageShell, ZipFilter, BuildingSearch, Switch, FriendlyError, fmt, fmtDay, per1000, selectedZip, vsAverage, capital } from "./shared/ui.jsx";
-import { useRows, Chart, lineSpec, barSpec, chartConfig, changeWords } from "./shared/charts.jsx";
+import { C, PageShell, ZipFilter, BuildingSearch, Switch, FriendlyError, Tile, fmt, fmtDay, per1000, plural, selectedZip, vsAverage, capital } from "./shared/ui.jsx";
+import { useRows, Chart, SizedChart, chartConfig, changeWords } from "./shared/charts.jsx";
+import { AreaMap, Legend } from "./shared/map.jsx";
 
-// Explore: Housing problems (queries in housing.malloy). Same design and wording rules as the
-// main page (DECISIONS.md #21): question headings, one short answer each, details at the bottom.
+// Explore: Housing problems (queries in housing.malloy). Wording rules: DECISIONS.md #21.
+// Cards on top, then: a trend (two panels, one x-axis), a dot plot of problem types, a ZIP map.
 
-const MIN_HOMES = 500; // ZIP codes with fewer rental homes aren't ranked (a few records would top the list)
+const MIN_HOMES = 500; // ZIP codes with fewer rental homes are gray on the map (a few records would look extreme)
 
-function problemSpec() {
-  return {
-    width: "container", height: 330,
-    autosize: { type: "fit", contains: "padding", resize: true },
-    config: chartConfig,
-    encoding: {
-      y: { field: "problem", type: "nominal", sort: null, title: null, axis: { labelLimit: 200, labelFontSize: 12.5, labelColor: C.text, ticks: false, domain: false } },
-      yOffset: { field: "kind", sort: ["Violations", "Complaints"] },
-      x: { field: "count", type: "quantitative", title: null, axis: { grid: true, labels: false, ticks: false, domain: false } },
-      color: { field: "kind", type: "nominal", scale: { domain: ["Violations", "Complaints"], range: [C.violation, C.complaint] }, legend: { orient: "top", title: null } },
-    },
-    layer: [
-      { mark: { type: "bar", cornerRadiusEnd: 2 }, encoding: { tooltip: [{ field: "problem", title: "Problem" }, { field: "kind", title: " " }, { field: "count", title: "Count", format: "," }] } },
-      { mark: { type: "text", align: "left", dx: 3, fontSize: 11, color: C.sub }, encoding: { text: { field: "count", format: "," } } },
-    ],
-  };
-}
+// Two panels sharing the x-axis: violations (top) and complaints (bottom) each year.
+const trendSpec = (width) => ({
+  config: chartConfig,
+  vconcat: [
+    { width: width - 80, height: 120, layer: [
+        { mark: { type: "area", color: C.violation, opacity: 0.12 } },
+        { mark: { type: "line", color: C.violation, strokeWidth: 2.5 } },
+        { mark: { type: "point", filled: true, size: 40, color: C.violation }, encoding: { tooltip: [{ field: "opened_in", title: "Year" }, { field: "violation_count", title: "Violations", format: "," }] } }],
+      encoding: { x: { field: "opened_in", type: "ordinal", title: null, axis: { labels: false, ticks: false } },
+        y: { field: "violation_count", type: "quantitative", title: "Violations", axis: { tickCount: 3, titleColor: C.violation } } } },
+    { width: width - 80, height: 120, layer: [
+        { mark: { type: "area", color: C.complaint, opacity: 0.15 } },
+        { mark: { type: "line", color: C.complaint, strokeWidth: 2.5 } },
+        { mark: { type: "point", filled: true, size: 40, color: C.complaint }, encoding: { tooltip: [{ field: "opened_in", title: "Year" }, { field: "complaint_count", title: "Complaints", format: "," }] } }],
+      encoding: { x: { field: "opened_in", type: "ordinal", title: null, axis: { labelAngle: 0 } },
+        y: { field: "complaint_count", type: "quantitative", title: "Complaints", axis: { tickCount: 3, titleColor: C.complaintText } } } },
+  ],
+  resolve: { scale: { x: "shared" } },
+  spacing: 8,
+});
+
+// Dot plot: each problem's share of violations (dark) and of complaints (light), joined by a line.
+const dotSpec = {
+  width: "container", height: 360,
+  autosize: { type: "fit", contains: "padding", resize: true },
+  config: chartConfig,
+  encoding: { y: { field: "problem", type: "nominal", sort: { field: "v", order: "descending" }, title: null,
+    axis: { labelLimit: 220, labelFontSize: 12.5, labelColor: C.text, ticks: false, domain: false, grid: true, gridColor: "#F0F2F5" } } },
+  layer: [
+    { mark: { type: "rule", color: "#C9CED6", strokeWidth: 2 },
+      encoding: { x: { field: "v", type: "quantitative", title: "Share of all records of that kind", axis: { format: ".0%", tickCount: 5 } }, x2: { field: "c" } } },
+    { transform: [{ fold: ["v", "c"], as: ["kind", "share"] }, { calculate: "datum.kind === 'v' ? 'Violations' : 'Complaints'", as: "Kind" }],
+      mark: { type: "point", filled: true, size: 150, opacity: 1 },
+      encoding: {
+        x: { field: "share", type: "quantitative" },
+        color: { field: "Kind", type: "nominal", scale: { domain: ["Violations", "Complaints"], range: [C.violation, C.complaint] }, legend: { orient: "top", title: null } },
+        tooltip: [{ field: "problem", title: "Problem" }, { field: "Kind", title: " " }, { field: "share", title: "Share", format: ".0%" }],
+      } },
+  ],
+};
 
 export default function Dashboard({ givens }) {
   const zip = selectedZip(givens);
@@ -33,37 +57,42 @@ export default function Dashboard({ givens }) {
   const byYear = useRows("housing", givens);
   const types = useRows(recent ? "problem_types_3y" : "problem_types_all", givens);
   const zips = useRows("zips_ranked");
+  const shapes = useRows("zip_shapes");
+  const openQ = useRows("open_now", givens);
   const dates = useRows("housing_dates").rows[0];
+  const open = openQ.rows[0];
   const where = zip ? `in ${zip}` : "in Seattle";
   const when = recent ? "Last 3 years" : "Since 2003";
 
-  // 1. Over time: the last 3 years against the 3 before.
-  const yr = byYear.rows.map((r) => ({ ...r, opened_in: Number(r.opened_in) }));
+  // Trend: last 3 years vs the 3 before.
+  const yr = byYear.rows.map((r) => ({ ...r, opened_in: Number(r.opened_in), violation_count: Number(r.violation_count), complaint_count: Number(r.complaint_count) }));
   const lastYear = yr.length ? Math.max(...yr.map((r) => r.opened_in)) : null;
-  const total = (field, from, to) => yr.filter((r) => r.opened_in >= from && r.opened_in <= to).reduce((s, r) => s + Number(r[field]), 0);
-  const vChange = lastYear ? changeWords(total("violation_count", lastYear - 2, lastYear), total("violation_count", lastYear - 5, lastYear - 3)) : null;
+  const total = (f, a, b) => yr.filter((r) => r.opened_in >= a && r.opened_in <= b).reduce((s, r) => s + r[f], 0);
+  const vNow = lastYear ? total("violation_count", lastYear - 2, lastYear) : 0, vBefore = lastYear ? total("violation_count", lastYear - 5, lastYear - 3) : 0;
+  const vPct = vBefore ? Math.round((100 * (vNow - vBefore)) / vBefore) : null;
+  const vChange = lastYear ? changeWords(vNow, vBefore) : null;
   const cChange = lastYear ? changeWords(total("complaint_count", lastYear - 2, lastYear), total("complaint_count", lastYear - 5, lastYear - 3)) : null;
 
-  // 2. Problem types, in long form for a grouped bar chart.
-  const typeRows = types.rows.flatMap((r) => [
-    { problem: r.problem, kind: "Violations", count: Number(r.violation_count) },
-    { problem: r.problem, kind: "Complaints", count: Number(r.complaint_count) },
-  ]);
-  const known = types.rows.filter((r) => r.problem !== "Other / not described");
-  const topV = [...known].sort((a, b) => b.violation_count - a.violation_count)[0];
-  const topC = [...known].sort((a, b) => b.complaint_count - a.complaint_count)[0];
+  // Problem types as shares of all violations and of all complaints.
+  const tv = types.rows.reduce((s, r) => s + Number(r.violation_count), 0), tc = types.rows.reduce((s, r) => s + Number(r.complaint_count), 0);
+  const dots = types.rows.filter((r) => r.problem !== "Other / not described")
+    .map((r) => ({ problem: r.problem, v: tv ? Number(r.violation_count) / tv : 0, c: tc ? Number(r.complaint_count) / tc : 0 }));
+  const topV = [...dots].sort((a, b) => b.v - a.v)[0], topC = [...dots].sort((a, b) => b.c - a.c)[0];
+  const gap = [...dots].sort((a, b) => (b.v - b.c) - (a.v - a.c))[0]; // much more common in violations than in complaints
 
-  // 3. ZIP codes ranked by violations per 1,000 homes (top 12, plus the picked ZIP).
+  // ZIP map: violations per 1,000 homes.
   const vField = recent ? "violation_count_3y" : "violation_count";
-  const ranked = zips.rows.filter((r) => Number(r.unit_count) >= MIN_HOMES)
-    .map((r) => ({ label: r.zip, zip: r.zip, rate: (1000 * Number(r[vField])) / Number(r.unit_count), picked: r.zip === zip }))
-    .sort((a, b) => b.rate - a.rate);
-  const shown = ranked.slice(0, 12);
-  const pickedRow = ranked.find((r) => r.picked);
-  if (pickedRow && !shown.includes(pickedRow)) shown.push(pickedRow);
+  const stats = new Map(zips.rows.map((r) => [r.zip, r]));
   const cityRate = zips.rows.length ? (1000 * zips.rows.reduce((s, r) => s + Number(r[vField]), 0)) / zips.rows.reduce((s, r) => s + Number(r.unit_count), 0) : null;
+  const mapRows = useMemo(() => shapes.rows.map((s) => {
+    const z = stats.get(s.zip);
+    const homes = z ? Number(z.unit_count) : 0;
+    return { id: s.zip, shape: s.shape_geojson, homes, violations: z ? Number(z[vField]) : 0,
+      value: homes >= MIN_HOMES ? (1000 * Number(z[vField])) / homes : null };
+  }), [shapes.rows, zips.rows, vField]);
+  const ranked = mapRows.filter((r) => r.value != null).sort((a, b) => b.value - a.value);
   const top = ranked[0];
-  const rankOf = pickedRow ? ranked.indexOf(pickedRow) + 1 : null;
+  const mine = zip ? mapRows.find((r) => r.id === zip) : null;
 
   const filtersBar = (
     <>
@@ -81,60 +110,80 @@ export default function Dashboard({ givens }) {
       <header>
         <div className="rh-kicker">Housing problems · {zip ? `ZIP ${zip}` : "All of Seattle"}</div>
         <h1>Housing problems at rentals</h1>
-        <p className="rh-lead">See how housing problems change over time, and where they happen most.</p>
+        <p className="rh-lead">See how housing problems change, what they are, and where they happen.</p>
       </header>
-      <FriendlyError errors={[byYear.error, types.error, zips.error]} />
+      <FriendlyError errors={[byYear.error, types.error, zips.error, shapes.error, openQ.error]} />
+
+      <div className="rh-tiles">
+        <Tile q="Violations vs. 3 years before" color={C.violation}
+              value={vPct == null ? "…" : `${vPct > 0 ? "+" : ""}${vPct}%`}
+              label={lastYear ? `${fmt(vNow)} vs. ${fmt(vBefore)} violations` : ""} compare={zip ? `In ${zip}` : "All of Seattle"} />
+        <Tile q="Most common violation" color={C.violation} value={<span style={{ fontSize: 22 }}>{topV ? topV.problem : "…"}</span>}
+              label={topV ? `${Math.round(100 * topV.v)}% of violations` : ""} compare={when} />
+        <Tile q="Most common complaint" color={C.complaintText} value={<span style={{ fontSize: 22 }}>{topC ? topC.problem : "…"}</span>}
+              label={topC ? `${Math.round(100 * topC.c)}% of complaints` : ""} compare={when} />
+        <Tile q="Violations still open" color={C.violation} value={open ? fmt(open.open_violation_count) : "…"}
+              label={open ? `${fmt(open.open_3y)} opened in the last 3 years` : ""} compare="Not yet marked done by the city" />
+      </div>
 
       <section className="rh-card">
         <h3>Are housing problems getting better or worse?</h3>
         <p className="rh-answer">
-          {vChange && cChange ? <>Last 3 years vs. the 3 before, {where}: <b style={{ color: C.violation }}>violations {vChange}</b>,{" "}
-            <b style={{ color: C.complaintText }}>complaints {cChange}</b>.</> : "Loading…"}
+          {vChange && cChange ? <>Last 3 years vs. the 3 before: <b style={{ color: C.violation }}>violations {vChange}</b>, <b style={{ color: C.complaintText }}>complaints {cChange}</b>.</> : "Loading…"}
         </p>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(420px, 1fr))", gap: 24 }}>
-          <div style={{ minWidth: 0 }}>
-            <div style={{ fontWeight: 700, color: C.violation, fontSize: 14 }}>Violations each year, since 2018</div>
-            <Chart rows={yr} spec={lineSpec({ x: "opened_in", xType: "ordinal", y: "violation_count", color: C.violation, title: "Violations", tooltipX: "Year" })} />
-          </div>
-          <div style={{ minWidth: 0 }}>
-            <div style={{ fontWeight: 700, color: C.complaintText, fontSize: 14 }}>Complaints each year, since 2018</div>
-            <Chart rows={yr} spec={lineSpec({ x: "opened_in", xType: "ordinal", y: "complaint_count", color: C.complaint, title: "Complaints", tooltipX: "Year" })} />
-          </div>
-        </div>
+        <SizedChart rows={yr} make={trendSpec} height={290} />
+        <p className="rh-note">Each year since 2018{zip ? `, ${zip}` : ""}.</p>
       </section>
 
       <section className="rh-card">
         <h3>What problems are most common?</h3>
         <p className="rh-answer">
-          {topV && topC ? (topV.problem === topC.problem
-            ? <><b>{topV.problem}</b> is the most common problem {where}. {when}.</>
-            : <>Most violations: <b style={{ color: C.violation }}>{topV.problem}</b>. Most complaints: <b style={{ color: C.complaintText }}>{topC.problem}</b>.</>)
-            : "Loading…"}
+          {gap ? <><b>{gap.problem}</b> is a bigger share of violations than of complaints.</> : "Loading…"}
         </p>
-        <Chart rows={typeRows} spec={problemSpec()} />
+        <Chart rows={dots} spec={dotSpec} />
+        <p className="rh-note">Each problem's share of all violations and of all complaints {where}. {when}.</p>
       </section>
 
       <section className="rh-card">
         <h3>Which ZIP codes have the most violations?</h3>
         <p className="rh-answer">
-          {top && cityRate ? (zip && pickedRow
-            ? <>{zip} ranks {rankOf} of {ranked.length}: {per1000(pickedRow.rate, 1000)} violations per 1,000 homes, {vsAverage(pickedRow.rate, cityRate)}.</>
-            : <><b>{top.zip}</b> has the most: {per1000(top.rate, 1000)} per 1,000 homes, {vsAverage(top.rate, cityRate)}.</>)
+          {top && cityRate ? (mine && mine.value != null
+            ? <>{zip} has {per1000(mine.value, 1000)} violations per 1,000 homes, {vsAverage(mine.value, cityRate)}.</>
+            : <><b>{top.id}</b> has the most: {per1000(top.value, 1000)} per 1,000 homes, {vsAverage(top.value, cityRate)}.</>)
             : "Loading…"}
         </p>
-        <Chart rows={shown} spec={barSpec({ value: "rate", color: C.violation, title: "Violations per 1,000 homes", format: ",.1f", avg: cityRate, height: 26 * shown.length + 20, labelWidth: 80 })} />
-        <p className="rh-note">Violations per 1,000 rental homes. {when}.{zip && !pickedRow ? ` ${zip} has too few rental homes to rank.` : ""}</p>
+        <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 560px) minmax(240px, 1fr)", gap: 24, alignItems: "start" }}>
+          <AreaMap rows={mapRows} light="#E3F4EC" dark={C.violation} picked={zip ? [zip] : []} height={640}
+                   ariaLabel="Map of Seattle ZIP codes shaded by violations per 1,000 rental homes"
+                   hover={(r) => r.value != null
+                     ? <><b>{r.id}</b><br /><span style={{ color: C.violation, fontWeight: 600 }}>{per1000(r.value, 1000)} violations per 1,000 homes</span><br />
+                         {plural(r.violations, "violation")}, {fmt(r.homes)} rental homes</>
+                     : <><b>{r.id}</b><br />Too few rental homes to compare ({fmt(r.homes)}).</>} />
+          <div>
+            <div className="rh-flabel">Violations per 1,000 homes</div>
+            <Legend light="#E3F4EC" dark={C.violation} left="0" right={ranked.length ? per1000(ranked[0].value, 1000) : ""} />
+            <div style={{ marginTop: 14, display: "grid", gap: 6, fontSize: 13 }}>
+              <span className="rh-key"><span className="rh-swatch" style={{ background: "#E5E7EB" }} />Too few rental homes</span>
+              {zip ? <span className="rh-key"><span className="rh-swatch" style={{ border: `2px solid ${C.picked}` }} />{zip}</span> : null}
+            </div>
+            <div className="rh-flabel" style={{ marginTop: 20 }}>Most violations</div>
+            <ol style={{ margin: "4px 0 0", paddingLeft: 20, fontSize: 14, lineHeight: 1.7 }}>
+              {ranked.slice(0, 5).map((r) => <li key={r.id}><b>{r.id}</b> · {per1000(r.value, 1000)} per 1,000 homes</li>)}
+            </ol>
+            <p className="rh-note">Seattle: {cityRate ? per1000(cityRate, 1000) : "–"} per 1,000 homes. {when}. Hover for details.</p>
+          </div>
+        </div>
       </section>
 
       <section className="rh-card rh-about">
         <h3>About this data</h3>
         <ul>
           <li>Counts are complaints and violations at registered rental buildings, matched by address or the same map point. Each record counts once.</li>
-          <li><b>The charts start in 2018.</b> The city only began recording landlord-tenant complaints in 2016–2017, so complaints before that aren't comparable.</li>
-          <li><b>Over time</b> uses the year a record was opened. {dates ? `${new Date(dates.built_on).getUTCFullYear()} runs through ${fmtDay(dates.housing_newest_record)}.` : ""} Older years only include buildings that are rentals today.</li>
-          <li><b>Problem types</b> are guessed from keywords and are approximate. A record mentioning several problems gets one type.</li>
-          <li><b>ZIP codes</b> with fewer than {fmt(MIN_HOMES)} rental homes aren't ranked; a few records would put them on top. The line shows Seattle as a whole.</li>
-          <li>Source: Seattle Open Data (Code Complaints and Violations; Rental Property Registration).</li>
+          <li><b>The trend starts in 2018.</b> The city only began recording landlord-tenant complaints in 2016–2017, so earlier complaints aren't comparable. {dates ? `${new Date(dates.built_on).getUTCFullYear()} runs through ${fmtDay(dates.housing_newest_record)}.` : ""} Older years only include buildings that are rentals today.</li>
+          <li><b>Still open</b> means the city hasn't marked the violation done (any status other than Completed, Compliance Achieved, Closed or Withdrawn). Some open records are many years old.</li>
+          <li><b>Problem types</b> are guessed from keywords and are approximate. "Other / not described" isn't shown in the dot plot.</li>
+          <li><b>ZIP code shapes</b> come from King County GIS (ZIP codes with large water bodies removed). ZIP codes with fewer than {fmt(MIN_HOMES)} rental homes are gray: a few records would make them look extreme.</li>
+          <li>Source: Seattle Open Data (Code Complaints and Violations; Rental Property Registration) and King County GIS.</li>
         </ul>
       </section>
     </PageShell>

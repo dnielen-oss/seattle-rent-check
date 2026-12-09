@@ -20,6 +20,7 @@ import duckdb
 import pandas as pd
 
 from address import normalize
+from area_names import area_names
 
 ROOT = Path(__file__).resolve().parent.parent
 RAW, OUT = ROOT / "data" / "raw", ROOT / "data"
@@ -246,6 +247,60 @@ SELECT b.beat, b.sector, coalesce(p.precinct, b.first_precinct, 'n/a') AS precin
        ST_AsGeoJSON(ST_ReducePrecision(ST_SimplifyPreserveTopology(b.geom, 0.00005), 0.00001)) AS shape_geojson
 FROM beats_raw b LEFT JOIN p USING (beat)
 ORDER BY beat""")
+# Plain names: each beat named after the neighborhood(s) it covers (scripts/area_names.py).
+names = area_names(con, f"{RAW}/spd_beats.geojson", f"{RAW}/nma_nhoods_sub.geojson")
+con.register("area_name_df", pd.DataFrame({"beat": list(names), "area_name": list(names.values())}))
+con.sql("""CREATE OR REPLACE TABLE beats AS
+SELECT b.*, coalesce(n.area_name, b.beat) AS area_name FROM beats b LEFT JOIN area_name_df n USING (beat) ORDER BY beat""")
+
+# ZIP code shapes: King County GIS "Zipcodes for King County and Surrounding Area - Waterbody Removed",
+# only the ZIP codes that have rentals.
+con.sql(f"""
+CREATE TABLE zips AS
+SELECT ZIPCODE AS zip,
+       round(ST_Area_Spheroid(ST_Union_Agg(geom)) / 1e6, 2) AS area_km2,
+       ST_AsGeoJSON(ST_ReducePrecision(ST_SimplifyPreserveTopology(ST_Union_Agg(geom), 0.0001), 0.00001)) AS shape_geojson
+FROM ST_Read('{RAW}/kc_zipcodes.geojson')
+WHERE ZIPCODE IN (SELECT DISTINCT zip FROM rentals WHERE zip IS NOT NULL)
+GROUP BY 1 ORDER BY 1""")
+
+# Crime by type: crimes per beat and plain-language type, same 36 complete months as crime.parquet.
+# "Not Reportable to NIBRS" is a record-keeping label, not a type of crime, so it's left out.
+PLAIN = {
+    "Theft From Motor Vehicle": "Theft from cars", "Burglary/Breaking & Entering": "Burglary",
+    "Destruction/Damage/Vandalism of Property": "Vandalism", "Motor Vehicle Theft": "Car theft",
+    "All Other Larceny": "Other theft", "Simple Assault": "Simple assault",
+    "Theft of Motor Vehicle Parts or Accessories": "Theft of car parts", "Shoplifting": "Shoplifting",
+    "Aggravated Assault": "Aggravated assault", "All Other Offenses": "Other offenses",
+    "Intimidation": "Threats", "Theft From Building": "Theft from buildings", "Robbery": "Robbery",
+    "Trespass of Real": "Trespassing", "Violation of No Contact Orders": "No-contact order violations",
+    "Drug/Narcotic Violations": "Drug crimes", "Driving Under the Influence": "Drunk driving",
+    "Weapon Law Violations": "Weapon crimes", "Stolen Property Offenses": "Stolen property",
+    "Rape": "Rape", "Murder & Nonnegligent Manslaughter": "Homicide", "Pocket-picking": "Pickpocketing",
+    "Purse-snatching": "Purse snatching", "Arson": "Arson", "Theft From Coin-Operated Machine or Device": "Other theft",
+    "Embezzlement": "Fraud", "Counterfeiting/Forgery": "Fraud",
+}
+FRAUD = ("Fraud", "Identity Theft", "False Pretenses", "Swindle", "Impersonation", "Hacking", "Wire")
+def plain_type(d: str | None) -> str:
+    d = d or ""
+    if d in PLAIN:
+        return PLAIN[d]
+    if any(k in d for k in FRAUD):
+        return "Fraud"
+    return d[:1].upper() + d[1:].lower() if d else "Other offenses"
+types = con.sql(f"""
+SELECT CASE WHEN beat IS NULL OR beat IN ('', '-') THEN 'Unknown' ELSE beat END AS beat,
+       CASE offense_category WHEN 'VIOLENT CRIME' THEN 'Violent' WHEN 'PROPERTY CRIME' THEN 'Property' ELSE 'Other' END AS crime_type,
+       nibrs_offense_code_description AS description, count(*)::INT AS offenses
+FROM '{RAW}/crime.parquet'
+WHERE CAST(offense_date AS DATE) >= DATE '{first_month}' AND CAST(offense_date AS DATE) < DATE '{this_month}'
+  AND coalesce(nibrs_offense_code_description, '') <> 'Not Reportable to NIBRS'
+GROUP BY ALL""").df()
+types["plain_type"] = types["description"].map(plain_type)
+con.register("types_df", types)
+con.sql("""CREATE TABLE crime_types AS
+SELECT row_number() OVER (ORDER BY beat, crime_type, plain_type)::INT AS type_row_id, * FROM (
+  SELECT beat, crime_type, plain_type, sum(offenses)::INT AS offenses FROM types_df GROUP BY ALL)""")
 con.sql("""
 CREATE TABLE zip_beats AS
 SELECT zip, beat, count(*)::INT rentals, sum(units)::INT units
@@ -263,9 +318,10 @@ SELECT DATE '{TODAY}' AS built_on,
 
 # --------------------------------------------------------------------------- write + checks
 TABLES = {"rentals": "rentals", "housing_records": "housing_records", "rental_records": "rental_records_out",
-          "crime": "crime", "beats": "beats", "zip_beats": "zip_beats", "build_info": "build_info"}
+          "crime": "crime", "crime_types": "crime_types", "beats": "beats", "zips": "zips",
+          "zip_beats": "zip_beats", "build_info": "build_info"}
 MIN_ROWS = {"rentals": 20_000, "housing_records": 30_000, "rental_records": 20_000,
-            "crime": 10_000, "beats": 50, "zip_beats": 100, "build_info": 1}
+            "crime": 10_000, "crime_types": 500, "beats": 50, "zips": 25, "zip_beats": 100, "build_info": 1}
 
 print(f"{'file':28s} {'rows':>9s} {'size':>9s}")
 total = 0

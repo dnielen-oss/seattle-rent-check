@@ -129,3 +129,52 @@ const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 export function gradient(light, dark) {
   return `linear-gradient(90deg, ${scale(light, dark).map(([t, c]) => `${c} ${t * 100}%`).join(", ")})`;
 }
+
+// ── A shaded map of areas (ZIP codes or police areas) ────────────────────────────────────────
+// rows: [{ id, shape (GeoJSON text), value (number or null), ...anything the hover card needs }].
+// Rows with value == null are drawn gray (e.g. "too few rentals"); picked ids get an amber outline.
+// hover(row) returns the card's content. The map opens on Seattle, taller than wide.
+export function AreaMap({ rows, light, dark, zmax, picked = [], hover, height = 640, width = 560, ariaLabel, opacity = 0.75 }) {
+  const [hov, setHov] = React.useState(null);
+  const geo = React.useMemo(() => ({
+    type: "FeatureCollection",
+    features: rows.map((r) => ({ type: "Feature", id: r.id, properties: {}, geometry: JSON.parse(r.shape) })),
+  }), [rows]);
+  const withValue = rows.filter((r) => r.value != null), noValue = rows.filter((r) => r.value == null);
+  const max = zmax || Math.max(1, ...withValue.map((r) => Number(r.value)));
+  const pickedSet = new Set(picked);
+  const traces = React.useMemo(() => [
+    { name: "none", geojson: geo, locations: noValue.map((r) => r.id), z: noValue.map(() => 0),
+      colorscale: [[0, "#E5E7EB"], [1, "#E5E7EB"]], marker: { opacity: 0.8, line: { width: 0.8, color: "#ffffff" } }, hoverinfo: "none" },
+    { name: "areas", geojson: geo, locations: withValue.map((r) => r.id), z: withValue.map((r) => Number(r.value)),
+      zmin: 0, zmax: max, colorscale: scale(light, dark), marker: { opacity, line: { width: 0.8, color: "#ffffff" } }, hoverinfo: "none" },
+    { name: "picked", geojson: geo, locations: [...pickedSet], z: [...pickedSet].map(() => 0),
+      colorscale: [[0, "rgba(0,0,0,0)"], [1, "rgba(0,0,0,0)"]], marker: { line: { width: 3.5, color: "#E69F00" } }, hoverinfo: "skip" },
+  ], [geo, rows, light, dark, max, picked.join("|")]);
+  const view = React.useMemo(() => fitBounds(SEATTLE_BOUNDS, width, height), [width, height]);
+  const row = hov ? rows.find((r) => r.id === hov.id) : null;
+  const flip = hov && hov.pos && hov.pos.x > hov.pos.w - 280;
+  return (
+    <div style={{ position: "relative" }} onMouseLeave={() => setHov(null)}>
+      <SafeMap traces={traces} view={view} height={height} viewKey="area-map" ariaLabel={ariaLabel}
+               onHover={(id, pos) => setHov(id ? { id, pos } : null)} />
+      {row && hov.pos ? (
+        <div className="rh-hover" style={{ top: Math.min(hov.pos.y + 14, height - 110), ...(flip ? { right: hov.pos.w - hov.pos.x + 14 } : { left: hov.pos.x + 14 }) }}>
+          {hover(row)}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+// A gradient legend under a map: light -> dark, with the end labels.
+export function Legend({ light, dark, left, right, width = 260 }) {
+  return (
+    <div style={{ marginTop: 8 }}>
+      <div style={{ height: 12, width, borderRadius: 3, background: gradient(light, dark) }} />
+      <div style={{ display: "flex", justifyContent: "space-between", width, fontSize: 12, color: "#4B5563" }}>
+        <span>{left}</span><span>{right}</span>
+      </div>
+    </div>
+  );
+}

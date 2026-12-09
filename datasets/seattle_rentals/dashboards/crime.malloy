@@ -1,45 +1,55 @@
 ##! experimental { access_modifiers givens }
 
-// EXPLORE: Crime. Layout in crime.jsx. Crime is counted by police beat ("area" on the page).
+// EXPLORE: Crime. Layout in crime.jsx. Crime is counted by police beat ("area" on the page),
+// and each area is shown by its neighborhood name (beats.area_name), never its code.
 import "../rent_here.malloy"
 import "../givens.malloy"
 
 // Crime in the areas that contain the selected ZIP's rentals (no ZIP: all of Seattle).
 source: sel_crime is crime extend { where: zips.zip ~ $ZIP }
+source: sel_types is crime_types extend { where: zips.zip ~ $ZIP }
 
-// ── Is crime going up? ───────────────────────────────────────────────────────────────────────
-#" Reported crime in Seattle: the 3-year trend, and which police areas have the most, compared with the Seattle average.
+// ── Is crime going up? (month x type of violent and property crime, for the heat grid) ───────
+#" Reported crime in Seattle: the 3-year trend, where it happens, and what kinds of crime are reported.
 # artifact { title="Crime" }
 query: crime_trend is sel_crime -> {
   where: crime_type = 'Violent' | 'Property'
   group_by:
     month_start is offense_month::string
     crime_type
+    offense_sub_category
   aggregate: offense_count
   order_by: month_start
 }
 
-// ── Which areas have the most crime? (all land areas; the page highlights the ZIP's areas) ───
-query: areas_ranked is crime -> {
-  where: beat_info.beat is not null and not beat_info.is_water_beat
-  group_by: beat
+// ── Cards ────────────────────────────────────────────────────────────────────────────────────
+query: crime_cards is sel_crime -> {
   aggregate: violent_per_year, property_per_year
 }
 
-// A plain label for each area: the ZIP code with the most rental buildings in it.
-query: area_zips is rentals -> {
-  where: beat is not null and zip is not null
-  group_by: beat, zip
-  aggregate: building_count
-  order_by: beat, building_count desc
+// ── Which areas have the most crime? (all 51 land areas, for the map) ───────────────────────
+query: areas_map is crime -> {
+  where: beat_info.beat is not null and not beat_info.is_water_beat
+  group_by:
+    beat
+    area_name is beat_info.area_name
+    shape is beat_info.shape_geojson
+  aggregate: violent_per_year, property_per_year
 }
 
-// The areas that contain the selected ZIP's rentals (to highlight them).
+// The areas that contain the selected ZIP's rentals (to outline them).
 source: sel_rentals is rentals extend { where: zip ~ $ZIP }
 query: zip_areas is sel_rentals -> {
   where: beat is not null
   group_by: beat
   aggregate: building_count
+}
+
+// ── What kinds of crime are reported? ───────────────────────────────────────────────────────
+query: crime_kinds is sel_types -> {
+  group_by: crime_type, plain_type
+  aggregate: type_per_year
+  order_by: type_per_year desc
 }
 
 query: crime_dates is build_info -> {

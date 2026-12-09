@@ -1,6 +1,7 @@
 // Chart pieces shared by the pages: Vega-Lite specs in the site's colors and type, drawn from rows
 // the page already has (so a failed query shows the friendly message, never raw error text).
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
+import Plotly from "plotly.js-dist-min";
 import { VegaChart, useQuery } from "@malloyyo/dashboard";
 import { C } from "./ui.jsx";
 
@@ -91,4 +92,43 @@ export function changeWords(now, before) {
   if (!before) return null;
   const p = Math.round((100 * (now - before)) / before);
   return Math.abs(p) < 3 ? "about the same" : p < 0 ? `down ${-p}%` : `up ${p}%`;
+}
+
+// A Vega-Lite chart that gets a numeric width from its box, for specs that can't use
+// width "container" (vconcat, facet). make(width) returns the spec.
+export function SizedChart({ make, rows, height = 300 }) {
+  const ref = useRef(null);
+  const [w, setW] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const set = () => setW(Math.floor(el.getBoundingClientRect().width));
+    set();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const ro = new ResizeObserver(set);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return <div ref={ref} style={{ width: "100%", minHeight: height }}>{w > 0 && rows && rows.length ? <VegaChart spec={make(w)} data={rows} /> : null}</div>;
+}
+
+// A plain Plotly chart (not a map), e.g. a treemap. Errors become a short message.
+export function PlotlyBox({ data, layout, height = 420, ariaLabel }) {
+  const ref = useRef(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !data || !data.length) return;
+    Plotly.react(el, data, { height, margin: { l: 0, r: 0, t: 0, b: 0 }, paper_bgcolor: "rgba(0,0,0,0)",
+      font: { family: "system-ui, -apple-system, Segoe UI, sans-serif", color: C.text }, ...layout },
+      { responsive: true, displaylogo: false, displayModeBar: false })
+      .then(() => setFailed(false)).catch((e) => { console.error("[chart]", e); setFailed(true); });
+  }, [data, layout, height]);
+  useEffect(() => () => { if (ref.current) Plotly.purge(ref.current); }, []);
+  return (
+    <div>
+      <div ref={ref} role="img" aria-label={ariaLabel} style={{ width: "100%", height }} />
+      {failed ? <p className="rh-note">This chart didn't load. Please reload the page.</p> : null}
+    </div>
+  );
 }

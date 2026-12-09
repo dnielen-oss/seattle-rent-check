@@ -37,6 +37,10 @@ export const C = {
   neutral: "#5B6B82",
   none: "#C9A227",
   water: "#CBD5E1",
+  // rentals (counts with no crime or housing meaning): slate grays
+  rentalLight: "#E6E9EF",
+  rentalDark: "#34435C",
+  sizes: ["#D5DBE4", "#AEB8C7", "#8794A8", "#5F6E86", "#34435C"], // building sizes, small -> large
 };
 
 // ── Page CSS ────────────────────────────────────────────────────────────────────────────────

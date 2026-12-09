@@ -49,6 +49,8 @@ source: beats is beats_table include {
     center_lon
     #" Outline of the beat as GeoJSON text (simplified to about 5 m), for the map.
     shape_geojson
+    #" Plain name: the neighborhood(s) the beat covers (Neighborhood Map Atlas), e.g. 'Downtown / International District'. 'Water' for water beats. Show this, never the beat code.
+    area_name
 } extend {
   primary_key: beat
 
@@ -119,6 +121,8 @@ source: housing_records is housing_records_table include {
     opened_month is opened_date.month
     #" True for records opened in the 3 years before the data was built.
     is_last_3_years is opened_date > (info.built_on - 3 years)::date
+    #" True while a record is not finished: any status other than Completed, Compliance Achieved, Closed or Withdrawn. Some open records are many years old.
+    is_open is status != 'Completed' and status != 'Compliance Achieved' and status != 'Closed' and status != 'Withdrawn'
 
   public measure:
     #" Number of housing records (complaints + violations), each counted once.
@@ -127,6 +131,8 @@ source: housing_records is housing_records_table include {
     complaint_count is count() { where: record_kind = 'Complaint' }
     #" Number of confirmed violations (the city's own cases), each counted once.
     violation_count is count() { where: record_kind = 'Violation' }
+    #" Confirmed violations that are still open (not finished), each counted once.
+    open_violation_count is count() { where: record_kind = 'Violation' and is_open }
     # percent
     #" Share of records that are confirmed violations.
     violation_share is violation_count / nullif(record_count, 0)
@@ -216,6 +222,8 @@ source: rentals is rentals_table include {
 
     #" Distinct complaints at these rentals, all years. Each record counts once even when several registrations share it.
     complaint_count is count(matched.record.record_id) { where: matched.record.record_kind = 'Complaint' }
+    #" Distinct confirmed violations at these rentals that are still open (not finished).
+    open_violation_count is count(matched.record.record_id) { where: matched.record.record_kind = 'Violation' and matched.record.is_open }
     #" Distinct confirmed violations at these rentals, all years. Each record counts once.
     violation_count is count(matched.record.record_id) { where: matched.record.record_kind = 'Violation' }
     #" Distinct complaints at these rentals opened in the last 3 years.
@@ -301,4 +309,46 @@ source: crime is crime_table include {
     # number="#,##0"
     #" Reported property offenses per year.
     property_per_year is property_count * 12 / max(info.crime_months)
+}
+
+// ── zips ───────────────────────────────────────────────────────────────────────────────────
+#" Seattle ZIP codes that have rentals, with their outline (King County GIS, large water bodies removed), for maps.
+source: zips is zips_table include {
+  public:
+    #" 5-digit ZIP code.
+    zip
+    #" Land area in square kilometers.
+    area_km2
+    #" Outline as GeoJSON text (simplified to about 10 m), for the map.
+    shape_geojson
+} extend {
+  primary_key: zip
+}
+
+// ── crime_types ────────────────────────────────────────────────────────────────────────────
+#" Reported crimes by police beat and type (plain names like 'Theft from cars'), same 36 months as crime.
+#(agent) 'Not Reportable to NIBRS' records are left out (a record-keeping label, not a type of crime), so totals are a little lower than crime.offense_count.
+source: crime_types is crime_types_table include {
+  public:
+    #" SPD beat recorded on the crime.
+    beat
+    #" Violent, Property or Other (SPD's Offense Category).
+    crime_type
+    #" Type of crime in plain words, e.g. Theft from cars, Burglary, Car theft, Fraud.
+    plain_type
+  internal: type_row_id, offenses
+} extend {
+  primary_key: type_row_id
+  join_one: info is build_info on true
+  join_many: zips is zip_beats_table include {
+    public:
+      #" A ZIP code with rentals in this beat.
+      zip
+    internal: *
+  } on zips.beat = beat
+  public measure:
+    #" Number of reported crimes.
+    type_count is offenses.sum()
+    #" Reported crimes per year.
+    type_per_year is offenses.sum() * 12 / max(info.crime_months)
 }

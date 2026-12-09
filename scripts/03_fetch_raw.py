@@ -27,8 +27,17 @@ today = date.today()
 m = today.year * 12 + (today.month - 1) - 36
 crime_since = date(m // 12, m % 12 + 1, 1).isoformat()
 
-BEATS_URL = ("https://services.arcgis.com/ZOyb2t4B0UYuYNYH/arcgis/rest/services/Current_Beats/FeatureServer/0/"
-             "query?where=1%3D1&outFields=*&outSR=4326&f=geojson")
+# Boundary layers (GeoJSON, WGS84): file name -> query URL
+SHAPES = {
+    "spd_beats.geojson": "https://services.arcgis.com/ZOyb2t4B0UYuYNYH/arcgis/rest/services/Current_Beats/FeatureServer/0/"
+                         "query?where=1%3D1&outFields=*&outSR=4326&f=geojson",
+    # Neighborhood Map Atlas sub-neighborhoods (City of Seattle): names for the police areas
+    "nma_nhoods_sub.geojson": "https://services.arcgis.com/ZOyb2t4B0UYuYNYH/arcgis/rest/services/nma_nhoods_sub/FeatureServer/0/"
+                              "query?where=1%3D1&outFields=*&outSR=4326&f=geojson",
+    # King County GIS: Zipcodes for King County and Surrounding Area - Waterbody Removed (981xx only)
+    "kc_zipcodes.geojson": "https://services.arcgis.com/Ej0PsM5Aw677QF1W/arcgis/rest/services/ZIPCODE_SHORE_AREA_790/FeatureServer/0/"
+                           "query?where=ZIPCODE+LIKE+%27981%25%27&outFields=ZIPCODE,ZIP_TYPE,PREFERRED_CITY&outSR=4326&f=geojson",
+}
 
 JOBS = {
     "violations": dict(
@@ -51,14 +60,16 @@ wanted = sys.argv[1:] or [*JOBS, "beats"]
 for name in wanted:
     t0 = time.time()
     print(f"{name} ...")
-    if name == "beats":
-        r = requests.get(BEATS_URL, timeout=120)
-        r.raise_for_status()
-        if not r.json().get("features"):
-            raise RuntimeError("beats download returned no features")
-        path = OUT / "spd_beats.geojson"
-        path.write_bytes(r.content)
-        print(f"  -> {len(r.json()['features'])} polygons, {path.stat().st_size/1e6:.1f} MB\n")
+    if name == "beats":   # all boundary layers
+        for fname, url in SHAPES.items():
+            r = requests.get(url, timeout=120)
+            r.raise_for_status()
+            if not r.json().get("features"):
+                raise RuntimeError(f"{fname}: download returned no features")
+            path = OUT / fname
+            path.write_bytes(r.content)
+            print(f"  {fname}: {len(r.json()['features'])} shapes, {path.stat().st_size/1e6:.1f} MB")
+        print()
         continue
     df = fetch_all(DATASETS[name], **JOBS[name])
     if df.empty:

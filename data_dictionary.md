@@ -1,11 +1,15 @@
 # Data dictionary
 
-The dashboard reads seven Parquet files in `data/`, built by `scripts/build_data.py` from the raw
+The dashboard reads nine Parquet files in `data/`, built by `scripts/build_data.py` from the raw
 downloads in `data/raw/` (`scripts/03_fetch_raw.py`). Sources:
 
 - Rental Property Registration, Seattle Open Data `j2xh-c7vt`: <https://cos-data.seattle.gov/d/j2xh-c7vt>
 - Code Complaints and Violations, Seattle Open Data `ez4a-iug7`: <https://cos-data.seattle.gov/d/ez4a-iug7>
 - SPD Crime Data 2008–Present, Seattle Open Data `tazs-3rd5`: <https://cos-data.seattle.gov/d/tazs-3rd5>
+- Neighborhood Map Atlas Neighborhoods, City of Seattle GIS (names for police beats):
+  <https://services.arcgis.com/ZOyb2t4B0UYuYNYH/arcgis/rest/services/nma_nhoods_sub/FeatureServer/0>
+- Zipcodes for King County and Surrounding Area – Waterbody Removed, King County GIS:
+  <https://services.arcgis.com/Ej0PsM5Aw677QF1W/arcgis/rest/services/ZIPCODE_SHORE_AREA_790/FeatureServer/0>
 - Seattle Police Department Beats, City of Seattle GIS:
   <https://services.arcgis.com/ZOyb2t4B0UYuYNYH/arcgis/rest/services/Current_Beats/FeatureServer/0>
 
@@ -81,6 +85,7 @@ Building orders; plus untyped records whose description mentions a housing probl
 | `area_km2` | Area in square kilometers. |
 | `center_lat`, `center_lon` | Center point, for labels. |
 | `shape_geojson` | The beat's outline as GeoJSON text, simplified to about 5 m, for the map. |
+| `area_name` | Plain name from the neighborhood(s) the beat covers most (Neighborhood Map Atlas), e.g. `Downtown / International District`; `Water` for water beats. Pages show this, never the beat code. Made by `scripts/area_names.py`. |
 
 ## zip_beats.parquet: ZIP code to beat lookup (121 rows)
 
@@ -95,3 +100,21 @@ the ZIP itself.
 ## build_info.parquet: one row
 
 `built_on`, `crime_first_month`, `crime_last_month`, `crime_months` (36: "per year" = total × 12 ÷ this), `housing_newest_record`, `rentals_newest_registration`.
+
+## crime_types.parquet: crimes by beat and type (36 complete months)
+
+| Column | Meaning |
+|---|---|
+| `type_row_id` | Row key. |
+| `beat` | SPD's beat field, as in crime.parquet. |
+| `crime_type` | Violent, Property or Other. |
+| `plain_type` | The police department's detailed description in plain words, e.g. `Theft from cars` (Theft From Motor Vehicle), `Burglary`, `Car theft`, `Fraud` (all fraud kinds together). |
+| `offenses` | Reported crimes. "Not Reportable to NIBRS" records (a record-keeping label) are left out, so totals are a little lower than crime.parquet. |
+
+## zips.parquet: ZIP code shapes (30 ZIP codes with rentals)
+
+| Column | Meaning |
+|---|---|
+| `zip` | 5-digit ZIP code. |
+| `area_km2` | Land area. |
+| `shape_geojson` | Outline from King County GIS (large water bodies removed), simplified to about 10 m. |

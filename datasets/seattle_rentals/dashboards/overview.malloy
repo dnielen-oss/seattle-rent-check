@@ -50,6 +50,7 @@ query: beat_map is crime -> {
   group_by:
     beat
     precinct is beat_info.precinct
+    area_name is beat_info.area_name
     shape is beat_info.shape_geojson
   aggregate: violent_per_year, property_per_year
 }

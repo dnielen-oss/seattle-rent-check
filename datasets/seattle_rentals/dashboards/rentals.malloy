@@ -46,3 +46,8 @@ query: rentals_by_zip is rentals -> {
   aggregate: building_count, unit_count
   order_by: unit_count desc
 }
+
+// ── ZIP code shapes for the map ─────────────────────────────────────────────────────────────
+query: zip_shapes is zips -> {
+  group_by: zip, shape_geojson
+}

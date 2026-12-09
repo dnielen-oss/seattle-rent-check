@@ -136,7 +136,7 @@ function NeighborhoodMap({ givens, zip, zipBeats, beats, water, recent, cityAvg,
     if (c) card = <><b>This block</b> ({when})<br />
       <span style={{ color: C.violation, fontWeight: 600 }}>{plural(c.violation_count, "violation")}</span>,{" "}
       <span style={{ color: C.complaintText, fontWeight: 600 }}>{plural(c.complaint_count, "complaint")}</span></>;
-    else if (b) card = <><b>This area</b><br />
+    else if (b) card = <><b>{b.area_name}</b><br />
       <span style={{ color: C.violent, fontWeight: 600 }}>{fmt(b.violent_per_year)} violent</span> and{" "}
       <span style={{ color: C.propertyText, fontWeight: 600 }}>{rounded(b.property_per_year)} property</span> crimes a year.<br />
       {capital(vsAverage(b[cField], crimeKind === "violent" ? cityAvg : propertyAvg))}.

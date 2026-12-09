@@ -441,3 +441,52 @@ No banned words, and no sentence over 15 words outside "About this data".
 
 **Cost.** "Bigger buildings had more violations" is true per building but not per home: a 50+ building has
 50+ homes' worth of chances. "About this data" on the Rentals page says so.
+
+## 25. Explore pages, second version: cards, maps and a different chart for each question
+
+**Decision.** Each Explore page starts with 4 cards specific to that page (none repeats the main page's
+tiles). Location is always a map, and each page uses a mix of chart types with at most one bar chart.
+
+- **Housing problems:**
+  - Cards: change in violations vs. the 3 years before (+48%), most common violation (Mold, leaks &
+    moisture, 30%), most common complaint (Eviction, notices & rent, 44%), violations still open (311,
+    164 of them opened in the last 3 years).
+  - Charts: one trend with two panels sharing the year axis; a dot plot of each problem's share of
+    violations vs. complaints; a ZIP map shaded by violations per 1,000 homes, with a top-5 list.
+- **Crime:**
+  - Cards: property crimes a year (37,674), violent crime vs. last year ("Same", −1%), most common crime
+    (Theft from cars, 8,500 a year, 12%), area with the most violent crime (Downtown / International
+    District, 308 a year).
+  - Charts: a month-by-type heat grid (each type against its own usual month); a map of the 51 areas
+    with a Violent / Property switch and a top-5 list; a treemap of crime types.
+- **Rentals:**
+  - Cards: rental homes (202,691), single-home rentals (61% of buildings), homes in buildings with 50+
+    (57%), ZIP with the most rental homes (98109, about 19,000).
+  - Charts: two 100% bars (buildings vs. homes by building size); a ZIP map of rental homes; a lollipop
+    chart of buildings with a violation, out of 100, by size.
+
+**Facts that needed new data.**
+- **Most common type of crime:** SPD's subcategory ("LARCENY-THEFT") is too vague, so the build now keeps
+  the detailed description in `crime_types.parquet`, with plain names (Theft From Motor Vehicle → "Theft
+  from cars"). "Not Reportable to NIBRS" is a record-keeping label and is left out.
+- **Violations still open:** "open" = any status other than Completed, Compliance Achieved, Closed or
+  Withdrawn. 311 violations at rentals are open, but only 164 were opened in the last 3 years; one has
+  been "Initiated" since 2008. The card says how many are recent.
+- **"Single houses":** the data doesn't say what kind of building a rental is, only how many homes it has.
+  The card says "Single-home rentals: 61% of rental buildings have 1 home", with the context line
+  "Mostly houses, ADUs and condos".
+
+**Police areas by name.** Pages never show beat codes. Each beat is named after the Neighborhood Map Atlas
+sub-neighborhood(s) covering most of it (`scripts/area_names.py`, measured by overlapping area). A second
+neighborhood is added when it covers at least half as much, and the district goes first when renters
+know it ("Downtown / International District", "Capitol Hill / Broadway"). Repeats get their next
+neighborhood, so all 51 names are unique. The main page's map hover uses the names too.
+
+**ZIP maps use King County GIS**, the county's official "Zipcodes for King County and Surrounding Area –
+Waterbody Removed" layer, not Census ZCTAs. It covers every ZIP in the rental data, and with water
+removed the shapes follow the shoreline. ZIP codes with fewer than 500 rental homes are gray on the
+violations map.
+
+**Checked** in DuckDB: every card and answer above (open 311/164; 30%/44%; Theft from cars 8,529 a year,
+12.1%; Downtown / International District 308; violent crime 5,086 vs. 5,163; 61%/57%; 202,691 homes). No
+console errors, no banned words, no beat codes, and no sentence over 15 words outside "About this data".

@@ -44,3 +44,16 @@ query: zips_ranked is rentals -> {
 query: housing_dates is build_info -> {
   group_by: built_on, housing_newest_record
 }
+
+// ── Cards: violations still open at rentals (by current status) ─────────────────────────────
+query: open_now is sel_rentals -> {
+  aggregate:
+    open_violation_count
+    open_3y is count(matched.record.record_id) {
+      where: matched.record.record_kind = 'Violation' and matched.record.is_open and matched.record.is_last_3_years }
+}
+
+// ── ZIP code shapes for the map ─────────────────────────────────────────────────────────────
+query: zip_shapes is zips -> {
+  group_by: zip, shape_geojson
+}
