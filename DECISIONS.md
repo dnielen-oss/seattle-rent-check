@@ -652,3 +652,51 @@ $1,465 to $2,483. There is no rent rating; rent never feeds the three ZIP rating
   98104, 98121, 98108. The #30 rule would have dropped 98121 after the 5% rule.
 - **Checked** in DuckDB: 98199 16 violations / 2,730 homes = 5.9; 98102 mostly heat (16 vs 14 mold).
   No console errors on any page.
+
+## 33. "Your selection" panel, specific how-to steps, and violation types on the cards
+
+**One place to read details.** A "Your selection" panel sits under the filter bar on every page and stays
+pinned with it while scrolling, so it is visible when you click something on a map further down. It
+shows, first match wins:
+1. a ZIP or area clicked on a map or in a map's list;
+2. the ZIP filter (on the building page, the building's ZIP);
+3. Seattle, with "Pick a ZIP code above to compare it with Seattle."
+
+- **For a ZIP code:** its main neighborhoods, the three ratings (violent crime, property crime,
+  violations; never combined), typical rent vs Seattle, the top 3 housing problem types (with "2× the
+  Seattle share" when a type is clearly bigger), and the workers-and-visitors note.
+- **For a police area:** crimes a year vs the Seattle average, 2020 residents, crime per 1,000
+  residents, and the note for work-and-visit areas.
+- **Per page:** each page shows the facts that fit it. Crime shows ratings only; Housing shows ratings
+  and problems; the main, Rentals and building pages show everything.
+- **Clicking:** clicking a shape on a map now picks it, like clicking its list item. The pinned card on
+  the map is gone: the panel replaces it. Hover cards stay for quick looks.
+- **Size:** the panel is one row (about 100 px) with a "Hide" button, so the pinned area stays small at
+  laptop height.
+- **Main page:** the separate "How 98101 compares" and "Most common problems here" cards are gone; the
+  panel shows the same facts. The explanation of the ratings stays in About this data.
+- **Data:** queries are `panel_*` in every page's .malloy, so the panel works the same everywhere.
+
+**Main neighborhoods per ZIP** (`zips.neighborhoods`): up to 3 Neighborhood Map Atlas names that hold
+the most of the ZIP's rental homes, each with at least 5% of them. By rental homes, not land area,
+because that is where renters live: 98103 → "Fremont, Wallingford, Greenwood".
+
+**How to use this page** now names what to look at and why, and mentions the cards. Each step is a
+link that scrolls to its section, just below the pinned bar. Step 1 puts the cursor in the ZIP menu.
+The main page has 4 steps; Housing, Crime and Rentals each have their own 4.
+
+**Violation types on the cards.**
+- Main page: the "Properties with a violation" and "Violations" cards add "Most common: Mold, leaks &
+  moisture (30%), then Heat & hot water (14%)." It follows the ZIP, building size and years filters.
+  Shares are of all violations, so they match the Housing page.
+- Housing page: its "Most common violation" and "Most common complaint" cards add the second type.
+- Building page: the Violations and Complaints cards add the building's own most common type
+  ("Most common: Mold, leaks & moisture (2 of 3)").
+- ZIP lists, hovers and sentences already show "mostly …" (#32).
+- Wording asked for in the request: step 4 says "list" and "property", and the main card is
+  "Properties with a violation". The rest of the site still says "building".
+
+**Checked** in DuckDB:
+- Seattle, last 3 years: mold 185 (30.3%), heat 85 (13.9%), eviction notices 75 (12.3%).
+- 98103: violent and property crime "Lower"; violations 3.38 per 1,000 homes, "Higher" among the 23 ZIPs.
+- Banned words: none visible outside About on any page. Console: no errors.

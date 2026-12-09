@@ -1,5 +1,6 @@
 import React from "react";
 import { useQuery } from "@malloyyo/dashboard";
+import { SelectionPanel } from "./shared/selection.jsx";
 import {
   C, PageShell, FilterBar, FriendlyError, Tile, useGoTo,
   fmt, fmtDay, toDate, rentText, titleAddress, plural, inHundred, selectedZip, average, vsAverage, capital,
@@ -68,6 +69,13 @@ export default function Dashboard({ givens }) {
   const cutoff = toDate(builtOn) ? new Date(Date.UTC(toDate(builtOn).getUTCFullYear() - 3, toDate(builtOn).getUTCMonth(), toDate(builtOn).getUTCDate())) : null;
   const violations = recs.filter((r) => r.record_kind === "Violation");
   const complaints = recs.filter((r) => r.record_kind === "Complaint");
+  // "Mostly Mold, leaks & moisture." for this building's records (types are keyword guesses).
+  const mostly = (rs) => {
+    const n = new Map();
+    for (const r of rs) if (r.problem_type && r.problem_type !== "Other / not described") n.set(r.problem_type, (n.get(r.problem_type) || 0) + 1);
+    const top = [...n.entries()].sort((a, b) => b[1] - a[1])[0];
+    return top ? `Most common: ${top[0]} (${top[1]} of ${rs.length}).` : "";
+  };
   const loading = bQ.loading || recQ.loading;
   const found = b && b.building_name;
   const units = b ? Number(b.unit_count) : 0;
@@ -123,7 +131,8 @@ export default function Dashboard({ givens }) {
   const filtersBar = <FilterBar givens={givens} extra={<div style={{ alignSelf: "center" }}>{back}</div>} />;
 
   return (
-    <PageShell current="building" filtersBar={filtersBar}>
+    <PageShell current="building" filtersBar={filtersBar}
+               panel={<SelectionPanel givens={givens} show={["ratings", "rent", "problems"]} fallbackZip={b ? b.zip_code : null} />}>
       <header>
         <h1>{found ? titleAddress(b.building_name) : "Building record"}</h1>
         {found ? <p className="rh-lead">{plural(units, "rental home")} · Seattle, WA {b.zip_code}</p> : null}
@@ -136,9 +145,9 @@ export default function Dashboard({ givens }) {
         <>
           <div className="rh-tiles">
             <Tile q="Violations" color={C.violation} value={fmt(v3)} unit="in 3 years"
-                  line={`${fmt(b.violation_count)} since 2003.`} />
+                  line={`${fmt(b.violation_count)} since 2003.`} line2={mostly(violations)} />
             <Tile q="Complaints" color={C.complaintText} value={fmt(c3)} unit="in 3 years"
-                  line={`${fmt(b.complaint_count)} since 2003.`} />
+                  line={`${fmt(b.complaint_count)} since 2003.`} line2={mostly(complaints)} />
             <Tile q="Violent crimes nearby" color={C.violent} value={myBeat ? fmt(myBeat.violent_per_year) : "–"} unit="a year"
                   line={myBeat ? `${capital(vsAverage(myBeat.violent_per_year, avgV))}.` : "No data."} />
             <Tile q="Property crimes nearby" color={C.propertyText} value={myBeat ? fmt(myBeat.property_per_year) : "–"} unit="a year"

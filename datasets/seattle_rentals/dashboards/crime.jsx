@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from "react";
 import { useUrlState } from "@malloyyo/dashboard";
-import { C, PageShell, FilterBar, Switch, FriendlyError, Tile, fmt, rounded, fmtMonth, selectedZip, average, vsAverage, capital, plural } from "./shared/ui.jsx";
+import { C, PageShell, FilterBar, Switch, FriendlyError, Tile, HowTo, fmt, rounded, fmtMonth, selectedZip, average, vsAverage, capital, plural } from "./shared/ui.jsx";
 import { useRows, SizedChart, PlotlyBox, chartConfig, trendWords } from "./shared/charts.jsx";
 import { AreaMap, Legend } from "./shared/map.jsx";
 import { RankedList, usePick } from "./shared/ranked.jsx";
+import { SelectionPanel } from "./shared/selection.jsx";
 
 // Explore: Crime (queries in crime.malloy). Areas are police beats, always shown by neighborhood
 // name. "Seattle average" = the average of the 51 land areas (DECISIONS.md #22).
@@ -131,14 +132,21 @@ export default function Dashboard({ givens }) {
   const filtersBar = <FilterBar givens={givens} />;
 
   return (
-    <PageShell current="crime" filtersBar={filtersBar}>
+    <PageShell current="crime" filtersBar={filtersBar}
+               panel={<SelectionPanel givens={givens} show={["ratings"]} />}>
       <header>
         <h1>Crime in Seattle</h1>
         <p className="rh-lead">See if crime is going up, where it happens, and what kinds are reported.</p>
       </header>
+      <HowTo steps={[
+        { text: "Pick a ZIP code or search an address in the bar above.", target: "filters" },
+        { text: "Read the cards: crimes a year, the trend and the most common crime.", target: "cards" },
+        { text: "Read the season grid to see if crime is going up.", target: "trend" },
+        { text: "Use the area map. Click an area to see its numbers in the panel above.", target: "areamap" },
+      ]} />
       <FriendlyError errors={[trend.error, cards.error, areas.error, kinds.error]} />
 
-      <div className="rh-tiles">
+      <div className="rh-tiles" id="cards">
         <Tile q={zip ? "Property crimes a year nearby" : "Property crimes a year"} color={C.propertyText}
               value={card ? fmt(card.property_per_year) : "…"}
               line={zip ? `In the areas around ${zip}.` : "Theft, burglary, car theft and more."} />
@@ -152,7 +160,7 @@ export default function Dashboard({ givens }) {
               line={(zip ? mineTop : topViolent) ? `${fmt((zip ? mineTop : topViolent).violent)} violent crimes a year.` : ""} />
       </div>
 
-      <section className="rh-card">
+      <section className="rh-card" id="trend">
         <h3>Is crime going up?</h3>
         <p className="rh-answer">
           {v && p ? <>{zip ? `Around ${zip}: ` : ""}<b style={{ color: C.violent }}>Violent crime:</b> {v}. <b style={{ color: C.propertyText }}>Property crime:</b> {p}.</> : "Loading…"}
@@ -161,7 +169,7 @@ export default function Dashboard({ givens }) {
         <p className="rh-note">Each box shows the crimes reported in one season (3 months). Darker means more than that crime's average season. Hover for details.</p>
       </section>
 
-      <section className="rh-card">
+      <section className="rh-card" id="areamap">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}>
           <h3>Which areas have the most crime?</h3>
           <Switch label="Crime" value={kind} onChange={setKind} options={[["violent", "Violent"], ["property", "Property"]]} />
@@ -174,7 +182,7 @@ export default function Dashboard({ givens }) {
         </p>
         <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 560px) minmax(260px, 1fr)", gap: 24, alignItems: "start" }}>
           <AreaMap rows={mapRows} light={kind === "violent" ? "#F7EEF4" : "#FAF1F7"} dark={kind === "violent" ? C.violent : "#A9579A"}
-                   picked={picked} height={640} opacity={0.65} pick={pick} focus={focus} ariaLabel={`Map of Seattle's police areas shaded by ${kind} crime per year`}
+                   picked={picked} height={640} opacity={0.65} pick={pick} focus={focus} onPick={setPick} ariaLabel={`Map of Seattle's police areas shaded by ${kind} crime per year`}
                    hover={(r) => <><b>{r.name}</b><br />
                      <span style={{ color: C.violent, fontWeight: 600 }}>{fmt(r.violent)} violent</span> and{" "}
                      <span style={{ color: C.propertyText, fontWeight: 600 }}>{rounded(r.property)} property</span> crimes a year.<br />
@@ -191,7 +199,7 @@ export default function Dashboard({ givens }) {
         </div>
       </section>
 
-      <section className="rh-card">
+      <section className="rh-card" id="types">
         <h3>What kinds of crime are reported?</h3>
         <p className="rh-answer">
           {topKind && totalKinds ? <><b>{topKind.plain_type}</b> is the most common: {Math.round((100 * topKind.n) / totalKinds)}% of all crimes{zip ? ` around ${zip}` : ""}.</> : "Loading…"}

@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from "react";
 import { useUrlState } from "@malloyyo/dashboard";
-import { C, PageShell, FilterBar, Switch, FriendlyError, Tile, fmt, rounded, selectedZip, rentIsApprox, rentText } from "./shared/ui.jsx";
+import { C, PageShell, FilterBar, Switch, FriendlyError, Tile, HowTo, fmt, rounded, selectedZip, rentIsApprox, rentText } from "./shared/ui.jsx";
 import { useRows, Chart, chartConfig } from "./shared/charts.jsx";
 import { AreaMap, Legend } from "./shared/map.jsx";
 import { RankedList, usePick } from "./shared/ranked.jsx";
+import { SelectionPanel } from "./shared/selection.jsx";
 import { mostlyText } from "./shared/problems.jsx";
 
 // Rent layer colors, the same as the main map: light blue to navy in straight steps.
@@ -118,14 +119,21 @@ export default function Dashboard({ givens }) {
   const filtersBar = <FilterBar givens={givens} size years />;
 
   return (
-    <PageShell current="rentals" filtersBar={filtersBar}>
+    <PageShell current="rentals" filtersBar={filtersBar}
+               panel={<SelectionPanel givens={givens} show={["ratings", "rent", "problems"]} recent={years === "3"} />}>
       <header>
         <h1>Rental buildings</h1>
         <p className="rh-lead">See what kinds of rentals there are, where they are, and how many had problems.</p>
       </header>
+      <HowTo steps={[
+        { text: "Pick a ZIP code or building size in the bar above.", target: "filters" },
+        { text: "Read the cards: rental homes, houses and big buildings.", target: "cards" },
+        { text: "See which kinds of buildings hold most rental homes.", target: "kinds" },
+        { text: "Use the ZIP map. Switch to typical rent and click a ZIP for details above.", target: "zipmap" },
+      ]} />
       <FriendlyError errors={[sizes.error, byZip.error, shapes.error]} />
 
-      <div className="rh-tiles">
+      <div className="rh-tiles" id="cards">
         <Tile q="Rental homes" value={totalH ? fmt(totalH) : "…"}
               line={zip && allHomes ? `In ${fmt(totalB)} buildings, ${pctOf(totalH, allHomes)}% of Seattle's rental homes.` : `In ${fmt(totalB)} rental buildings.`} />
         <Tile q="Rental buildings that are houses" value={groups[0].buildings ? `${pctOf(groups[0].buildings, totalB)}%` : "…"}
@@ -137,7 +145,7 @@ export default function Dashboard({ givens }) {
               line={zip ? `Of ${zr.length} ZIP codes. Most: ${zr[0] ? zr[0].zip : ""}.` : zr[0] ? `About ${rounded(zr[0].homes)} rental homes.` : ""} />
       </div>
 
-      <section className="rh-card">
+      <section className="rh-card" id="kinds">
         <h3>What kinds of rental buildings are there?</h3>
         <p className="rh-answer">
           {topB && topH ? <>Most rental buildings are <b>{short(topB)}</b>, but most renters live in <b>{short(topH)}</b>.</> : "Loading…"}
@@ -146,7 +154,7 @@ export default function Dashboard({ givens }) {
         <p className="rh-note">Each pair of bars shows one size group: its share of rental buildings and its share of rental homes {where}.</p>
       </section>
 
-      <section className="rh-card">
+      <section className="rh-card" id="zipmap">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}>
           <h3>Where are the rentals?</h3>
           <Switch label="Map shows" value={layer} onChange={setLayer} options={[["homes", "Rental homes"], ["rent", "Typical rent"]]} />
@@ -163,7 +171,7 @@ export default function Dashboard({ givens }) {
         </p>
         <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 560px) minmax(240px, 1fr)", gap: 24, alignItems: "start" }}>
           <AreaMap rows={mapRows} light={layer === "rent" ? "#E8EEF7" : C.rentalLight} dark={layer === "rent" ? C.navy : C.rentalDark}
-                   picked={zip ? [zip] : []} height={640} opacity={layer === "rent" ? 0.72 : 0.65} pick={pick} focus={focus}
+                   picked={zip ? [zip] : []} height={640} opacity={layer === "rent" ? 0.72 : 0.65} pick={pick} focus={focus} onPick={setPick}
                    zmin={layer === "rent" ? rentLo : 0} colorscale={layer === "rent" ? RENT_SCALE : undefined}
                    ariaLabel={layer === "rent" ? "Map of Seattle ZIP codes shaded by typical rent" : "Map of Seattle ZIP codes shaded by number of rental homes"}
                    hover={(r) => <><b>{r.id}</b><br />
@@ -187,7 +195,7 @@ export default function Dashboard({ givens }) {
         </div>
       </section>
 
-      <section className="rh-card">
+      <section className="rh-card" id="bysize">
         <h3>How many buildings had a violation?</h3>
         <p className="rh-answer">
           {smallR && bigR ? <>Large buildings had more: <b style={{ color: C.violation }}>{fmt(bigR.rate)} in 100</b>, vs. <b style={{ color: C.violation }}>{smallR.rate < 1 ? "under 1" : fmt(smallR.rate)}</b> for houses.</> : "Loading…"}

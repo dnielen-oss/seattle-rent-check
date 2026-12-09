@@ -126,6 +126,7 @@ line) from pulling in a far-away beat (DECISIONS.md #32).
 | `zip` | 5-digit ZIP code. |
 | `area_km2` | Land area. |
 | `shape_geojson` | Outline from King County GIS (large water bodies removed), simplified to about 10 m. |
+| `neighborhoods` | Main neighborhoods, e.g. `Fremont, Wallingford, Greenwood`: up to 3 Neighborhood Map Atlas sub-neighborhoods holding the most of the ZIP's rental homes, each with at least 5% of them. Shown in the "Your selection" panel. |
 
 ## rents.parquet: typical rent by ZIP code (30 ZIP codes)
 

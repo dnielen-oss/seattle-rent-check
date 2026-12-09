@@ -24,13 +24,16 @@ function styleReady(el) {
   });
 }
 
-export function SafeMap({ traces, view, height, viewKey, onHover, ariaLabel }) {
+// Clicking a shape calls onClick(id). Hovering a shape calls onHover(id, {x, y}) or onHover(null).
+export function SafeMap({ traces, view, height, viewKey, onHover, onClick, ariaLabel }) {
   const ref = useRef(null);
   const queue = useRef(Promise.resolve());
   const created = useRef(false);
   const lastKey = useRef(null);
   const hover = useRef(onHover);
   hover.current = onHover;
+  const click = useRef(onClick);
+  click.current = onClick;
   // Plotly's map hover events don't carry the mouse position, so track it here.
   const mouse = useRef(null);
   const onMove = (e) => {
@@ -71,6 +74,10 @@ export function SafeMap({ traces, view, height, viewKey, onHover, ariaLabel }) {
           hover.current && hover.current(p ? p.location : null, at(e), p ? p.data.name : null);
         });
         el.on("plotly_unhover", () => hover.current && hover.current(null));
+        el.on("plotly_click", (e) => {
+          const p = e && e.points && e.points[0];
+          if (p && click.current) click.current(p.location, p.data.name);
+        });
       }
       await styleReady(el);
       await Plotly.react(el, data, layout, config);
@@ -145,7 +152,9 @@ export function gradient(light, dark) {
 // zmin/colorscale: optional, e.g. rent (starts near the lowest rent, straight color steps).
 // focus: id hovered in the list next to the map (navy outline). pick: id clicked in that list (amber
 // outline, the map zooms to it and pins its details); "" = all of Seattle. See shared/ranked.jsx.
-export function AreaMap({ rows, light, dark, zmax, zmin = 0, colorscale, picked = [], hover, height = 640, width = 560, ariaLabel, opacity = 0.75, focus = null, pick = "" }) {
+// onPick(id): clicking an area on the map picks it (clicking the picked one again clears it). Its details
+// show in the "Your selection" panel under the filter bar (shared/selection.jsx).
+export function AreaMap({ rows, light, dark, zmax, zmin = 0, colorscale, picked = [], hover, height = 640, width = 560, ariaLabel, opacity = 0.75, focus = null, pick = "", onPick }) {
   const [hov, setHov] = React.useState(null);
   const geo = React.useMemo(() => ({
     type: "FeatureCollection",
@@ -174,13 +183,13 @@ export function AreaMap({ rows, light, dark, zmax, zmin = 0, colorscale, picked 
   return (
     <div style={{ position: "relative" }} onMouseLeave={() => setHov(null)}>
       <SafeMap traces={traces} view={view} height={height} viewKey={`area-map-${pickRow ? pick : "all"}`} ariaLabel={ariaLabel}
-               onHover={(id, pos) => setHov(id ? { id, pos } : null)} />
+               onHover={(id, pos) => setHov(id ? { id, pos } : null)}
+               onClick={(id) => { if (onPick && rows.some((r) => r.id === id)) onPick(id === pick ? "" : id); }} />
       {row && hov.pos ? (
         <div className="rh-hover" style={{ top: Math.min(hov.pos.y + 14, height - 110), ...(flip ? { right: hov.pos.w - hov.pos.x + 14 } : { left: hov.pos.x + 14 }) }}>
           {hover(row)}
         </div>
       ) : null}
-      {pickRow && !row ? <div className="rh-hover rh-pinned">{hover(pickRow)}</div> : null}
     </div>
   );
 }

@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from "react";
 import { useUrlState } from "@malloyyo/dashboard";
-import { C, PageShell, FilterBar, FriendlyError, Tile, Switch, selectedSize, fmt, fmt1, fmtDay, per1000, plural, selectedZip, vsAverage, capital } from "./shared/ui.jsx";
+import { C, PageShell, FilterBar, FriendlyError, Tile, Switch, HowTo, selectedSize, fmt, fmt1, fmtDay, per1000, plural, selectedZip, vsAverage, capital } from "./shared/ui.jsx";
 import { useRows, Chart, SizedChart, chartConfig, changeWords } from "./shared/charts.jsx";
 import { AreaMap, Legend } from "./shared/map.jsx";
 import { ProblemHover, mostlyText, topType } from "./shared/problems.jsx";
 import { RankedList, usePick } from "./shared/ranked.jsx";
+import { SelectionPanel } from "./shared/selection.jsx";
 
 // Explore: Housing problems (queries in housing.malloy). Wording rules: DECISIONS.md #21.
 // Cards on top, then: a trend (two panels, one x-axis), a dot plot of problem types, a ZIP map.
@@ -86,7 +87,9 @@ export default function Dashboard({ givens }) {
   const dots = types.rows.filter((r) => r.problem !== "Other / not described")
     .map((r) => ({ problem: r.problem, v: tv ? Number(r.violation_count) / tv : 0, c: tc ? Number(r.complaint_count) / tc : 0,
       vn: Number(r.violation_count), cn: Number(r.complaint_count) }));
-  const topV = [...dots].sort((a, b) => b.v - a.v)[0], topC = [...dots].sort((a, b) => b.c - a.c)[0];
+  const byV = [...dots].sort((a, b) => b.v - a.v), byC = [...dots].sort((a, b) => b.c - a.c);
+  const topV = byV[0], topC = byC[0];
+  const then = (r, k) => (r ? ` Then ${r.problem} (${Math.round(100 * r[k])}%).` : ""); // second most common
   const gap = [...dots].sort((a, b) => (b.v - b.c) - (a.v - a.c))[0]; // much more common in violations than in complaints
 
   // ZIP map: violations (or complaints) per 1,000 homes.
@@ -109,26 +112,35 @@ export default function Dashboard({ givens }) {
   const filtersBar = <FilterBar givens={givens} size years />;
 
   return (
-    <PageShell current="housing" filtersBar={filtersBar}>
+    <PageShell current="housing" filtersBar={filtersBar}
+               panel={<SelectionPanel givens={givens} show={["ratings", "problems"]} kind={kind} recent={recent} />}>
       <header>
         <h1>Housing problems at rentals</h1>
         <p className="rh-lead">See how housing problems change, what they are, and where they happen.</p>
       </header>
+      <HowTo steps={[
+        { text: "Pick a ZIP code, building size or years in the bar above.", target: "filters" },
+        { text: "Read the cards: the change in violations and the most common problems.", target: "cards" },
+        { text: "Check the trend to see if problems are getting better or worse.", target: "trend" },
+        { text: "Use the ZIP map. Click a ZIP to see its top problems in the panel above.", target: "zipmap" },
+      ]} />
       <FriendlyError errors={[byYear.error, types.error, zips.error, shapes.error, openQ.error, zipProblems.error]} />
 
-      <div className="rh-tiles">
+      <div className="rh-tiles" id="cards">
         <Tile q="Change in violations" color={C.violation}
               value={vPct == null ? "…" : `${vPct > 0 ? "+" : ""}${vPct}%`}
               line={lastYear ? `${fmt(vNow)} in the last 3 years, ${fmt(vBefore)} in the 3 before.` : ""} />
         <Tile q="Most common violation" color={C.violation} value={<span style={{ fontSize: 22 }}>{topV ? topV.problem : "…"}</span>}
-              line={topV ? `${Math.round(100 * topV.v)}% of violations, ${when.toLowerCase()}.` : ""} />
+              line={topV ? `${Math.round(100 * topV.v)}% of violations, ${when.toLowerCase()}.` : ""}
+              line2={topV ? then(byV[1], "v").trim() : ""} />
         <Tile q="Most common complaint" color={C.complaintText} value={<span style={{ fontSize: 22 }}>{topC ? topC.problem : "…"}</span>}
-              line={topC ? `${Math.round(100 * topC.c)}% of complaints, ${when.toLowerCase()}.` : ""} />
+              line={topC ? `${Math.round(100 * topC.c)}% of complaints, ${when.toLowerCase()}.` : ""}
+              line2={topC ? then(byC[1], "c").trim() : ""} />
         <Tile q="Violations still open" color={C.violation} value={open ? fmt(open.open_violation_count) : "…"}
               line={open ? `Not yet marked done. ${fmt(open.open_3y)} opened in the last 3 years.` : ""} />
       </div>
 
-      <section className="rh-card">
+      <section className="rh-card" id="trend">
         <h3>Are housing problems getting better or worse?</h3>
         <p className="rh-answer">
           {vChange && cChange ? <>Last 3 years vs. the 3 before: <b style={{ color: C.violation }}>violations {vChange}</b>, <b style={{ color: C.complaintText }}>complaints {cChange}</b>.</> : "Loading…"}
@@ -137,7 +149,7 @@ export default function Dashboard({ givens }) {
         <p className="rh-note">Each year since 2018{zip ? `, ${zip}` : ""}.</p>
       </section>
 
-      <section className="rh-card">
+      <section className="rh-card" id="types">
         <h3>What problems are most common?</h3>
         <p className="rh-answer">
           {gap ? <><b>{gap.problem}</b> is a bigger share of violations than of complaints.</> : "Loading…"}
@@ -146,7 +158,7 @@ export default function Dashboard({ givens }) {
         <p className="rh-note">Each problem's share of all violations and of all complaints {where}. {when}.</p>
       </section>
 
-      <section className="rh-card">
+      <section className="rh-card" id="zipmap">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "start", gap: 12 }}>
           <h3>Which ZIP codes have the most {kWord}s?</h3>
           <Switch label="Show" value={isV ? "violation" : "complaint"} onChange={setKind} options={[["violation", "Violations"], ["complaint", "Complaints"]]} />
@@ -160,7 +172,7 @@ export default function Dashboard({ givens }) {
             : "Loading…"}
         </p>
         <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 560px) minmax(240px, 1fr)", gap: 24, alignItems: "start" }}>
-          <AreaMap rows={mapRows} light={kLight} dark={kDark} picked={zip ? [zip] : []} height={640} opacity={0.65} pick={pick} focus={focus}
+          <AreaMap rows={mapRows} light={kLight} dark={kDark} picked={zip ? [zip] : []} height={640} opacity={0.65} pick={pick} focus={focus} onPick={setPick}
                    ariaLabel={`Map of Seattle ZIP codes shaded by ${kWord}s per 1,000 rental homes`}
                    hover={(r) => r.value != null
                      ? <><b>{r.id}</b><br /><span style={{ color: kColor, fontWeight: 600 }}>{fmt1(r.value)} {kWord}s per 1,000 homes</span>

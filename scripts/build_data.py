@@ -265,6 +265,17 @@ SELECT ZIPCODE AS zip,
 FROM ST_Read('{RAW}/kc_zipcodes.geojson')
 WHERE ZIPCODE IN (SELECT DISTINCT zip FROM rentals WHERE zip IS NOT NULL)
 GROUP BY 1 ORDER BY 1""")
+# Each ZIP's main neighborhoods (for "98103 · Fremont, Wallingford, Greenwood"): the Neighborhood Map Atlas
+# sub-neighborhoods holding the most of the ZIP's rental homes, up to 3, each with at least 5% of them.
+con.sql(f"""
+CREATE OR REPLACE TABLE zips AS
+WITH n AS (SELECT S_HOOD AS hood, ST_MakeValid(geom) AS geom FROM ST_Read('{RAW}/nma_nhoods_sub.geojson')),
+h AS (SELECT r.zip, n.hood, sum(r.units) AS u FROM rentals r JOIN n ON ST_Contains(n.geom, ST_Point(r.lon, r.lat))
+      WHERE r.zip IS NOT NULL AND r.lat IS NOT NULL GROUP BY ALL),
+k AS (SELECT zip, hood, u / sum(u) OVER (PARTITION BY zip) AS share,
+             row_number() OVER (PARTITION BY zip ORDER BY u DESC, hood) AS rk FROM h),
+names AS (SELECT zip, string_agg(hood, ', ' ORDER BY rk) AS neighborhoods FROM k WHERE rk <= 3 AND share >= 0.05 GROUP BY zip)
+SELECT z.*, names.neighborhoods FROM zips z LEFT JOIN names USING (zip) ORDER BY zip""")
 
 # Crime by type: crimes per beat and plain-language type, same 36 complete months as crime.parquet.
 # "Not Reportable to NIBRS" is a record-keeping label, not a type of crime, so it's left out.

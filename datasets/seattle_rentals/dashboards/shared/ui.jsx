@@ -78,7 +78,11 @@ html, body { background: ${C.bg} !important; color: ${C.text}; margin: 0; }
 .rh-clear:focus-visible { outline: 2px solid ${C.picked}; outline-offset: 2px; }
 .rh-howto { background: #EAF0F8; border: 1px solid #C9D4E3; border-left: 8px solid ${C.navy}; border-radius: 12px; padding: 18px 24px 20px; }
 .rh-howto h2 { margin: 0 0 14px; font-size: 22px; color: ${C.navy}; }
-.rh-howto .rh-steps li { font-size: 18px; font-weight: 600; align-items: center; }
+.rh-howto .rh-steps { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.rh-howto .rh-steps li { font-size: 16px; font-weight: 600; align-items: flex-start; }
+.rh-howto .rh-steps a { color: ${C.navy}; text-decoration: none; border-bottom: 1px dashed #8FA3BF; }
+.rh-howto .rh-steps a:hover, .rh-howto .rh-steps a:focus-visible { border-bottom-style: solid; outline: none; }
+.rh-tile .l2 { margin-top: 6px; font-size: 12.5px; color: ${C.sub}; line-height: 1.35; }
 .rh-howto .rh-steps li::before { width: 40px; height: 40px; font-size: 20px; background: ${C.navy}; }
 .rh-howto .rh-words { border-top-color: #C9D4E3; font-size: 14px; }
 .rh-search { position: relative; width: 250px; max-width: 100%; }
@@ -124,6 +128,26 @@ html, body { background: ${C.bg} !important; color: ${C.text}; margin: 0; }
 .rh-scale span { height: 8px; border-radius: 2px; }
 .rh-scale-ends { display: flex; justify-content: space-between; font-size: 11px; color: ${C.sub}; margin-top: 3px; }
 .rh-rating-line { font-size: 13.5px; margin-top: 8px; }
+.rh-sel { background: #fff; border-bottom: 1px solid #DDE2E8; }
+.rh-sel-inner { max-width: 1240px; margin: 0 auto; padding: 10px 24px; box-sizing: border-box; display: flex; gap: 22px; align-items: flex-start; }
+.rh-sel-head { flex: 0 0 230px; min-width: 0; }
+.rh-sel-k { font-size: 11.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: ${C.sub}; }
+.rh-sel-title { font-size: 20px; font-weight: 800; color: ${C.navy}; line-height: 1.2; margin-top: 2px; }
+.rh-sel-sub { font-size: 13px; color: ${C.sub}; line-height: 1.35; }
+.rh-sel-box { font-size: 13.5px; line-height: 1.4; min-width: 0; }
+.rh-sel-ratings { display: grid; grid-template-columns: repeat(3, minmax(96px, auto)); column-gap: 16px; row-gap: 4px; }
+.rh-sel-v { font-size: 15px; font-weight: 800; line-height: 1.25; }
+.rh-scale-sm { margin-top: 4px; width: 92px; gap: 2px; }
+.rh-scale-sm span { height: 5px; }
+.rh-sel-note { grid-column: 1 / -1; font-size: 12.5px; color: #5B3A52; background: #F6EEF3; border-radius: 6px; padding: 3px 8px; }
+.rh-sel-prompt { grid-column: 1 / -1; font-size: 13px; color: ${C.sub}; max-width: 330px; }
+.rh-sel-probs ol { margin: 2px 0 0; padding-left: 18px; }
+.rh-sel-probs li { margin: 0; }
+.rh-sel-toggle { margin-left: auto; flex: 0 0 auto; background: none; border: 1px solid #C9D4E3; border-radius: 6px; padding: 3px 10px; font-size: 12.5px; color: ${C.navy}; cursor: pointer; }
+.rh-sel.closed .rh-sel-inner { padding: 6px 24px; }
+.rh-sel.closed .rh-sel-sub { display: inline; margin-left: 8px; }
+.rh-sel.closed .rh-sel-title { display: inline; font-size: 16px; }
+.rh-sel.closed .rh-sel-head { flex: 1 1 auto; }
 .rh-ranked { list-style: none; counter-reset: rk; margin: 4px 0 0; padding: 0; font-size: 14px; }
 .rh-ranked li { counter-increment: rk; border-radius: 6px; margin: 0 0 2px; }
 .rh-ranked li > button:first-child { all: unset; box-sizing: border-box; display: grid; grid-template-columns: 22px 1fr; column-gap: 2px; width: 100%;
@@ -178,6 +202,8 @@ a.rh-ext { color: ${C.navy}; }
   .rh-steps, .rh-words { grid-template-columns: 1fr; }
   .rh-tiles { grid-template-columns: 1fr 1fr; }
   .rh-ratings { grid-template-columns: 1fr; }
+  .rh-sel-inner { flex-wrap: wrap; gap: 10px 18px; }
+  .rh-sel-head { flex-basis: 100%; }
 }
 `;
 
@@ -220,7 +246,7 @@ function Tabs({ current }) {
 }
 
 // The page frame: navy header with tabs, a sticky white bar with the filters, then the content.
-export function PageShell({ current, filtersBar, children, footer }) {
+export function PageShell({ current, filtersBar, panel, children, footer }) {
   const goTo = useGoTo();
   return (
     <div className="rh-page">
@@ -232,6 +258,7 @@ export function PageShell({ current, filtersBar, children, footer }) {
           <span aria-hidden="true" />
         </div></div>
         {filtersBar ? <div className="rh-filters"><div className="rh-filters-inner">{filtersBar}</div></div> : null}
+        {panel}
       </div>
       <main className="rh-main">
         {children}
@@ -437,13 +464,43 @@ export const capital = (t) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : t);
 // ── Small pieces ─────────────────────────────────────────────────────────────────────────────
 // A number tile: the question, the big number, what it means, and a comparison line.
 // Every card has the same three parts: what is counted (q), the big number, and one plain line.
-export function Tile({ q, value, unit, line, color, loading }) {
+// line2: an optional second, smaller line (e.g. "Most common: Mold, leaks & moisture (30%), then …").
+export function Tile({ q, value, unit, line, line2, color, loading }) {
   return (
     <div className={"rh-tile" + (loading ? " rh-loading" : "")} style={{ borderTopColor: color || C.border }}>
       <div className="q">{q}</div>
       <div className="v" style={{ color: color || C.text }}>{value}{unit ? <small>{unit}</small> : null}</div>
       {line ? <div className="l">{line}</div> : null}
+      {line2 ? <div className="l2">{line2}</div> : null}
     </div>
+  );
+}
+
+// "How to use this page": numbered steps, each a link that scrolls to its section (below the pinned
+// header, filter bar and selection panel). steps: [{ text, target }] (target = a section id, or
+// "filters" for the filter bar, which focuses the ZIP menu). words: optional extra row.
+export function HowTo({ steps, words = null }) {
+  const go = (e, target) => {
+    e.preventDefault();
+    if (target === "filters") {
+      const sel = document.querySelector(".rh-zip select, .rh-zip input");
+      if (sel) sel.focus();
+      return;
+    }
+    const el = document.getElementById(target);
+    if (!el) return;
+    const pinned = document.querySelector(".rh-sticky");
+    const y = el.getBoundingClientRect().top + window.scrollY - (pinned ? pinned.getBoundingClientRect().height : 0) - 12;
+    window.scrollTo({ top: y, behavior: "smooth" });
+  };
+  return (
+    <section className="rh-howto" aria-label="How to use this page">
+      <h2>How to use this page</h2>
+      <ol className="rh-steps">
+        {steps.map((s) => <li key={s.target}><a href={`#${s.target}`} onClick={(e) => go(e, s.target)}>{s.text}</a></li>)}
+      </ol>
+      {words}
+    </section>
   );
 }
 

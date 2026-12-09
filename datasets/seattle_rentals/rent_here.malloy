@@ -336,6 +336,8 @@ source: zips is zips_table include {
     area_km2
     #" Outline as GeoJSON text (simplified to about 10 m), for the map.
     shape_geojson
+    #" Main neighborhoods: up to 3 Neighborhood Map Atlas names holding the most of the ZIP's rental homes (5%+ each).
+    neighborhoods
 } extend {
   primary_key: zip
 }

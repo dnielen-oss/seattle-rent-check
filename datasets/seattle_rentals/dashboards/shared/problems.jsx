@@ -80,6 +80,18 @@ export function ProblemList({ rows, zip, kind, when, loading }) {
   );
 }
 
+// "Most common: Mold, leaks & moisture (30%), then Heat & hot water (18%)." for a ZIP, or for all of
+// Seattle when zip is null. Shares are of all records of that kind (as on the Housing page).
+export function topTypesLine(rows, zip, kind) {
+  if (!rows || !rows.length) return "";
+  const rs = zip ? rows : rows.map((r) => ({ ...r, zip: "Seattle" }));
+  const { top } = topProblems(rs, zip || "Seattle", kind, 2);
+  if (!top) return "Too few records to say which type is most common.";
+  if (!top.length) return "";
+  const pct = (t) => `${t.problem} (${Math.round(100 * t.share)}%)`;
+  return `Most common: ${pct(top[0])}${top[1] ? `, then ${pct(top[1])}` : ""}.`;
+}
+
 // The one most common type for a ZIP, for lists and hovers: "mostly Pests", or "too few to say"
 // when the ZIP has fewer than 10 records of that kind in the period. null while rows are loading.
 export function topType(rows, zip, kind) {

@@ -2,11 +2,12 @@ import React, { useMemo, useState } from "react";
 import { useQuery, useUrlState } from "@malloyyo/dashboard";
 import { Chart } from "./shared/charts.jsx";
 import {
-  C, PageShell, FilterBar, FriendlyError, Tile, Swatch, Switch, useGoTo, buildingGivens, buildingHref,
+  C, PageShell, FilterBar, FriendlyError, Tile, Swatch, Switch, HowTo, useGoTo, buildingGivens, buildingHref,
   fmt, fmt1, per1000, rounded, rentIsApprox, rentText, inHundred, fmtDay, fmtMonth, titleAddress, plural, selectedZip, average, vsAverage, capital,
 } from "./shared/ui.jsx";
 import { SafeMap, SEATTLE_BOUNDS, fitBounds, scale, gradient } from "./shared/map.jsx";
-import { ProblemList, mostlyText, topType } from "./shared/problems.jsx";
+import { mostlyText, topType, topTypesLine } from "./shared/problems.jsx";
+import { SelectionPanel } from "./shared/selection.jsx";
 import { RankedList, usePick, boundsOf } from "./shared/ranked.jsx";
 
 // Main page: "Should I rent here?" (queries in overview.malloy). Written for renters skimming on a
@@ -24,40 +25,25 @@ const VIOLATION_SCALE = scale("#BFE5D6", C.violation);
 const COMPLAINT_SCALE = scale("#DDF1E8", "#2C9A79");
 const RENT_LIGHT = "#DCE6F4", RENT_SCALE = [[0, RENT_LIGHT], [0.5, "#6F8DB8"], [1, C.navy]]; // rent layer: ZIP codes in navy
 
-// ── How to use (right under the heading, so nobody misses it) ──────────────────────────────
-function HowTo() {
-  return (
-    <section className="rh-howto" aria-label="How to use this page">
-      <h2>How to use this page</h2>
-      <ol className="rh-steps">
-        <li><span>Pick a ZIP code or search an address.</span></li>
-        <li><span>Look at the map.</span></li>
-        <li><span>Click a building to see its record.</span></li>
-      </ol>
-      <div className="rh-words">
-        <div><b><span style={{ color: C.complaintText }}>Complaint</span></b>Someone reported a problem. Not checked yet.</div>
-        <div><b><span style={{ color: C.violation }}>Violation</span></b>A city inspector checked and found a problem.</div>
-      </div>
-    </section>
-  );
-}
-
 // ── At a glance: every card = what is counted, the big number, one plain line ───────────────
-function AtAGlance({ h, city, crime, cityAvg, zip, zipBeats, recent, rent, rentMoe, seattleRent, rentYears, loading }) {
+function AtAGlance({ h, city, crime, cityAvg, zip, zipBeats, recent, rent, rentMoe, seattleRent, rentYears, loading, probRows }) {
   const k = (row, name) => row && Number(recent ? row[`${name}_3y`] : row[name]);
   const when = recent ? "in the last 3 years" : "since 2003";
   const money = (n) => (n == null ? "–" : `$${fmt(n)}`);
+  const vTypes = topTypesLine(probRows, zip, "violation"); // follows ZIP, building size and years
   return (
     <div className="rh-tiles">
       <Tile q="Rental buildings" loading={loading}
             value={h ? fmt(h.building_count) : "…"}
             line={h ? `About ${rounded(h.unit_count)} rental homes.` : ""} />
-      <Tile q="Buildings with a violation" color={C.violation} loading={loading}
+      <Tile q="Properties with a violation" color={C.violation} loading={loading}
             value={h ? inHundred(k(h, "buildings_with_violation"), h.building_count) : "…"} unit="in 100"
-            line={h ? `${fmt(k(h, "buildings_with_violation"))} buildings ${when}.${zip && city ? ` Seattle: ${inHundred(k(city, "buildings_with_violation"), city.building_count)} in 100.` : ""}` : ""} />
+            line={h ? `${fmt(k(h, "buildings_with_violation"))} buildings ${when}.${zip && city ? ` Seattle: ${inHundred(k(city, "buildings_with_violation"), city.building_count)} in 100.` : ""}` : ""}
+            line2={vTypes} />
       <Tile q="Violations" color={C.violation} loading={loading}
             value={h ? per1000(k(h, "violation_count"), h.unit_count) : "…"} unit="per 1,000 homes"
-            line={h ? `About ${rounded(k(h, "violation_count"))} ${when}.${zip && city ? ` Seattle: ${per1000(k(city, "violation_count"), city.unit_count)}.` : ""}` : ""} />
+            line={h ? `About ${rounded(k(h, "violation_count"))} ${when}.${zip && city ? ` Seattle: ${per1000(k(city, "violation_count"), city.unit_count)}.` : ""}` : ""}
+            line2={vTypes} />
       <Tile q={zip ? "Violent crimes a year nearby" : "Violent crimes a year"} color={C.violent} loading={loading}
             value={crime ? fmt(crime.violent_per_year) : "…"}
             line={crime ? (zip ? `In the ${plural(zipBeats.length, "area")} around ${zip}.` : `Plus about ${rounded(crime.property_per_year)} property crimes.`) : ""} />
@@ -66,87 +52,6 @@ function AtAGlance({ h, city, crime, cityAvg, zip, zipBeats, recent, rent, rentM
             line={zip && rentIsApprox(rent, rentMoe) ? `Approximate: wide margin. Seattle: ${money(seattleRent)}.`
               : zip && seattleRent ? `Seattle: ${money(seattleRent)}. Per ZIP code, ${rentYears}.` : `Rent paid by renters, ${rentYears || "2020–2024"}.`} />
     </div>
-  );
-}
-
-// ── Ratings for a picked ZIP ─────────────────────────────────────────────────────────────────
-// Each ZIP code with 500+ rental homes is ranked against the others and put in one of five equal
-// groups. No overall score: the three ratings stay separate. Neutral words only.
-const MIN_HOMES = 500;
-// Crime is rated per 1,000 residents of the areas around the ZIP (Census 2020). The other way,
-// crimes a year in the average area around the ZIP, is "area" (see DECISIONS.md #27).
-const CRIME_RATING = "residents";
-const STEPS = ["Much lower", "Lower", "About average", "Higher", "Much higher"];
-function middle(values) {
-  const v = [...values].sort((a, b) => a - b), n = v.length;
-  return n ? (n % 2 ? v[(n - 1) / 2] : (v[n / 2 - 1] + v[n / 2]) / 2) : null;
-}
-function fifth(values, mine) {
-  const below = values.filter((v) => v < mine).length;
-  return Math.min(4, Math.floor((5 * below) / values.length));
-}
-function RatingCard({ title, color, step, line, how, loading, note }) {
-  return (
-    <div className="rh-rating" style={{ borderTopColor: color }}>
-      <div className="rh-rating-q">{title}</div>
-      {loading ? <div className="rh-rating-v" style={{ color: C.sub }}>…</div> : step == null ? (
-        <><div className="rh-rating-v" style={{ color: C.sub }}>Not enough data</div>
-          <div className="rh-rating-line">Fewer than {fmt(MIN_HOMES)} rental homes, so no fair rating.</div></>
-      ) : (
-        <>
-          <div className="rh-rating-v" style={{ color }}>{STEPS[step]}</div>
-          <div className="rh-rating-sub">than most of Seattle</div>
-          <div className="rh-scale" aria-hidden="true">
-            {STEPS.map((t, i) => <span key={t} style={{ background: i === step ? color : "#E3E7ED" }} />)}
-          </div>
-          <div className="rh-scale-ends"><span>Much lower</span><span>Much higher</span></div>
-          <div className="rh-rating-line">{line}</div>
-          {note ? <div className="rh-rating-note">{note}</div> : null}
-        </>
-      )}
-      <details className="rh-how"><summary>How is this rated?</summary>{how}</details>
-    </div>
-  );
-}
-function Ratings({ zip, crimeRows, violRows, loading, problems }) {
-  const ok = crimeRows.filter((r) => Number(r.rental_homes) >= MIN_HOMES);
-  const mine = ok.find((r) => r.zip === zip);
-  const perRes = CRIME_RATING === "residents";
-  const field = (kind) => (perRes ? `${kind}_per_1000` : `${kind}_per_area`);
-  // Workers and visitors: a ZIP whose areas include a work-and-visit area (under 6,000 residents, more than
-  // twice Seattle's crime per resident; counted in scripts/build_data.py) gets a note (DECISIONS.md #32).
-  const inflated = perRes && mine && Number(mine.visitor_areas) > 0;
-  const visitorNote = inflated ? "Many people work in or visit this area, so crime per resident runs high." : null;
-  const crimeCard = (kind, title, color) => {
-    const vals = ok.map((r) => Number(r[field(kind)]));
-    const v = mine ? Number(mine[field(kind)]) : null;
-    const mid = middle(vals);
-    const num = (x) => (perRes ? x.toFixed(1) : fmt(Math.round(x)));
-    const line = v == null ? "" : perRes
-      ? `${num(v)} a year per 1,000 residents nearby. Middle ZIP code: ${num(mid)}.`
-      : `${num(v)} a year in the average area nearby. Middle ZIP code: ${num(mid)}.`;
-    const how = perRes
-      ? <>We count {kind} crimes a year in the police areas around {zip}. We divide by the people living there (Census 2020). Then we rank Seattle's {ok.length} ZIP codes with {fmt(MIN_HOMES)}+ rental homes and split them into five equal groups.</>
-      : <>We count {kind} crimes a year in the average police area around {zip}. Then we rank Seattle's {ok.length} ZIP codes with {fmt(MIN_HOMES)}+ rental homes and split them into five equal groups.</>;
-    return <RatingCard title={title} color={color} step={v == null ? null : fifth(vals, v)} line={line} how={how} loading={loading} note={visitorNote} />;
-  };
-  const vOk = violRows.filter((r) => Number(r.unit_count) >= MIN_HOMES)
-    .map((r) => ({ zip: r.zip, rate: (1000 * Number(r.violation_count_3y)) / Number(r.unit_count) }));
-  const vm = vOk.find((r) => r.zip === zip);
-  const midV = middle(vOk.map((r) => r.rate));
-  return (
-    <section aria-label={`Ratings for ZIP ${zip}`}>
-      <h2 className="rh-h2" style={{ marginBottom: 12 }}>How {zip} compares</h2>
-      <div className="rh-ratings">
-        {crimeCard("violent", "Violent crime", C.violent)}
-        {crimeCard("property", "Property crime", C.propertyText)}
-        <RatingCard title="Housing violations" color={C.violation} loading={loading} step={vm ? fifth(vOk.map((r) => r.rate), vm.rate) : null}
-          line={vm ? `${vm.rate.toFixed(1)} per 1,000 rental homes, last 3 years. Middle ZIP code: ${midV != null ? midV.toFixed(1) : "–"}.` : ""}
-          how={<>We count violations at rentals in the last 3 years, per 1,000 rental homes. Then we rank Seattle's {vOk.length} ZIP codes with {fmt(MIN_HOMES)}+ rental homes and split them into five equal groups. The building size filter applies.</>} />
-        {problems}
-      </div>
-      <p className="rh-note">Each rating stands alone. They are not added into one score.</p>
-    </section>
   );
 }
 
@@ -275,7 +180,6 @@ function NeighborhoodMap({ givens, zip, zipBeats, beats, water, recent, cityAvg,
     return null;
   };
   const card = hover ? cardFor(hover.id) : null;
-  const pinned = pick && !card ? cardFor(fid(pick)) : null;
 
   // The ranked list next to the map, for the layer shown (same behavior as on the other pages).
   let listLabel = "", listItems = [], listIsZip = false;
@@ -300,18 +204,21 @@ function NeighborhoodMap({ givens, zip, zipBeats, beats, water, recent, cityAvg,
     : <>Typical rent in Seattle is <b style={{ color: C.navy }}>${fmt(seattleRent)}</b> a month. Pick a ZIP code to compare.</>;
 
   return (
-    <section className="rh-card">
+    <section className="rh-card" id="map">
       <h3>{showRent ? "What does rent cost?" : "Where are crime and housing problems?"}</h3>
       <p className="rh-answer">{showRent ? rentAnswer : answer}</p>
       <div style={{ display: "grid", gridTemplateColumns: `minmax(0, ${MAP_W}px) minmax(280px, 1fr)`, gap: 20, alignItems: "start" }}>
         <div style={{ position: "relative" }} onMouseLeave={() => setHover(null)}>
           <SafeMap traces={traces} view={view} height={MAP_H} viewKey={`map-${zip || "all"}-${showRent ? "rent" : "near"}-${pick || "nopick"}-${cells.length ? "data" : "wait"}`}
                    ariaLabel={showRent ? "Map of typical rent by ZIP code" : `Map of ${zip ? `ZIP ${zip}` : "Seattle"}: crime by area, with squares for housing problems`}
-                   onHover={(id, pos) => setHover(id ? { id, pos } : null)} />
+                   onHover={(id, pos) => setHover(id ? { id, pos } : null)}
+                   onClick={(id) => {
+                     const item = String(id).startsWith("zip:") ? String(id).slice(4) : byBeat.has(id) ? id : null;
+                     if (item) setPick(item === pick ? "" : item); // details show in the selection panel
+                   }} />
           {card && hover.pos ? (
             <div className="rh-hover" style={{ top: Math.min(hover.pos.y + 14, MAP_H - 120), ...(flip ? { right: hover.pos.w - hover.pos.x + 14 } : { left: hover.pos.x + 14 }) }}>{card}</div>
           ) : null}
-          {pinned ? <div className="rh-hover rh-pinned">{pinned}</div> : null}
         </div>
         <div style={{ display: "grid", gap: 16 }}>
           <div>
@@ -353,7 +260,7 @@ function NeighborhoodMap({ givens, zip, zipBeats, beats, water, recent, cityAvg,
             <div className="rh-flabel">{listLabel}</div>
             <RankedList label={listLabel} items={listItems} isZip={listIsZip} pick={pick} setPick={setPick} setFocus={setFocus} />
           </div>
-          <div className="rh-note" style={{ marginTop: 0 }}>Click an item to zoom to it. Hover the map for details. Use + and − to zoom.</div>
+          <div className="rh-note" style={{ marginTop: 0 }}>Click an area or list item: the panel at the top shows its details. Use + and − to zoom.</div>
         </div>
       </div>
     </section>
@@ -432,7 +339,7 @@ function Buildings({ givens, zip, recent }) {
   const open = (b) => goTo("building", buildingGivens(b));
   const capped = listed.length === 300;
   return (
-    <section className="rh-card">
+    <section className="rh-card" id="buildings">
       <h3>Which buildings have the most violations?</h3>
       <p className="rh-answer">{recent ? "Last 3 years" : "Since 2003"}. Click a building to see its record.</p>
       <FriendlyError errors={[q.error]} what="The list" />
@@ -482,6 +389,7 @@ function About({ dates }) {
         <li><b>Complaints and violations</b> are the city's housing code records since 2003: problems like no heat, mold, leaks or pests, landlord-tenant issues, and buildings found unfit to live in. A record counts for the whole building, even if it was about one unit. Records are matched by address, or by being filed at the same map point (a corner or neighboring address on the same lot).</li>
         <li><b>"Since 2003"</b> includes years before the city recorded landlord-tenant complaints (2016–2017), so older complaint counts are lower.</li>
         <li><b>Per 1,000 homes</b> divides by the number of rental units, so big and small areas compare fairly.</li>
+        <li><b>Most common</b> on the violation cards follows the filters (ZIP code, building size, years). Shares are of all violations, including ones without a clear type.</li>
         <li><b>The map's squares</b> are blocks about 250 m (800 ft) wide. They show complaints and violations at registered rental buildings, so they follow the building size filter.</li>
         <li><b>Building size</b>: houses have 1 rental home, small buildings 2–19, large buildings 20 or more. All registered rentals are homes.</li>
         <li><b>Approximate rent</b>: where the Census margin of error is more than 10% of the rent, the rent shows "± $X (approximate)". These ZIP codes are gray on the rent map and left out of rent rankings.</li>
@@ -490,7 +398,7 @@ function About({ dates }) {
         <li><b>Ratings for a ZIP code</b> rank Seattle's ZIP codes with 500 or more rental homes from lowest to highest and split them into five equal groups: much lower, lower, about average, higher, much higher. ZIP codes with fewer rental homes show "Not enough data". The three ratings are never added into one score.</li>
         <li><b>Crime ratings</b> use the police areas around the ZIP code. Their crimes a year are divided by the people living there, from the 2020 Census. Downtown has many workers and visitors, so its rate per resident is high. A ZIP code gets a note when one of its police areas has fewer than 6,000 residents and more than twice Seattle's crime per resident (downtown, SODO, the Industrial District, Georgetown).</li>
         <li><b>The violations rating</b> uses violations at rentals in the last 3 years, per 1,000 rental homes.</li>
-        <li><b>Most common problems here</b> lists a ZIP code's top 3 problem types and compares each type's share with Seattle's. "Other / not described" is left out. ZIP codes with fewer than 10 records in the period show "Too few records to compare."</li>
+        <li><b>Your selection</b>, the panel at the top, shows what you picked: a ZIP code from the filter, or a ZIP code or area clicked on a map or list. For a ZIP code it shows its main neighborhoods (where most of its rental homes are), the three ratings, typical rent and its top 3 problem types. A type's share is compared with Seattle's when it is clearly bigger. "Other / not described" is left out. ZIP codes with fewer than 10 records in the period show "Too few records to compare."</li>
         <li><b>Crime is counted in the police department's 51 areas, called beats.</b> "Nearby" means the beat a building is in, or for a ZIP code, every beat holding at least 5% of its rentals (or 10 rentals, if that is fewer). Beats don't follow ZIP lines, so a ZIP's area is a bit larger than the ZIP.</li>
         <li><b>Why areas, not dots?</b> The police hide the exact location of about a third of violent crimes, but every report has a beat. Counting by beat leaves none out.</li>
         <li><b>The Seattle average</b> is the average of the 51 land beats. Water beats (harbor patrol) are gray on the map and left out.</li>
@@ -555,21 +463,27 @@ export default function Dashboard({ givens }) {
   const errors = [ovQ.error, cityQ.error, crimeQ.error, beatsQ.error, waterQ.error, zipBeatsQ.error, zipCrimeQ.error, zipViolQ.error, zipProbQ.error, rentAllQ.error, zipShapesQ.error];
 
   return (
-    <PageShell current="overview" filtersBar={filtersBar}>
+    <PageShell current="overview" filtersBar={filtersBar}
+               panel={<SelectionPanel givens={givens} show={["ratings", "rent", "problems"]} kind={housingKind} recent={recent} />}>
       <header>
         <h1>Where should I rent in Seattle?</h1>
         <p className="rh-lead">Check a building's problems and nearby crime before you sign a lease.</p>
       </header>
-      <HowTo />
+      <HowTo steps={[
+        { text: "Pick a ZIP code or search an address in the bar above.", target: "filters" },
+        { text: "Read the cards. They sum up housing problems, crime and rent for your choice.", target: "glance" },
+        { text: "Use the map. Switch between crime, housing problems and rent, and click an area to see its details.", target: "map" },
+        { text: "Scroll to the list and click a property to see its full record.", target: "buildings" },
+      ]} words={
+        <div className="rh-words">
+          <div><b><span style={{ color: C.complaintText }}>Complaint</span></b>Someone reported a problem. Not checked yet.</div>
+          <div><b><span style={{ color: C.violation }}>Violation</span></b>A city inspector checked and found a problem.</div>
+        </div>} />
       <FriendlyError errors={errors} />
-      <h2 className="rh-h2">At a glance: {zip ? `ZIP ${zip}` : "all of Seattle"}</h2>
+      <h2 className="rh-h2" id="glance">At a glance: {zip ? `ZIP ${zip}` : "all of Seattle"}</h2>
       <AtAGlance h={h} city={city} crime={crime} cityAvg={cityAvg} zip={zip} zipBeats={zipBeats} recent={recent}
                  rent={rent} rentMoe={zipRent ? Number(zipRent.rent_moe) : null} seattleRent={seattleRent} rentYears={dates && dates.rent_years}
-                 loading={ovQ.loading || crimeQ.loading} />
-      {zip ? <Ratings zip={zip} crimeRows={zipCrimeQ.rows || []} violRows={zipViolQ.rows || []}
-                      loading={zipCrimeQ.loading || zipViolQ.loading || !(zipCrimeQ.rows || []).length || !(zipViolQ.rows || []).length}
-                      problems={<ProblemList rows={zipProbQ.rows || []} zip={zip} kind={housingKind} when={recent ? "last 3 years" : "since 2003"}
-                                             loading={zipProbQ.loading || !(zipProbQ.rows || []).length} />} /> : null}
+                 loading={ovQ.loading || crimeQ.loading} probRows={zipProbQ.rows || []} />
       <NeighborhoodMap givens={givens} zip={zip} zipBeats={zipBeats} beats={beats} water={water} recent={recent}
                        cityAvg={cityAvg} answer={answer} rents={rentAllQ.rows || []} zipShapes={zipShapesQ.rows || []}
                        seattleRent={seattleRent} housingKind={housingKind} setHousingKind={setHousingKind}
