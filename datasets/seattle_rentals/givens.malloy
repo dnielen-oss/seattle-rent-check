@@ -15,12 +15,12 @@ given:
   # label="Search for a building"
   BUILDING_SEARCH :: filter<string> is f''
 
-#" ZIP codes, the ones with the most rentals first.
+#" ZIP codes in numeric order (98101, 98102, ...), so they're easy to find in the menu.
 query: zip_suggest is rentals -> {
   where: zip is not null
   group_by: zip
   aggregate: rental_count
-  order_by: rental_count desc
+  order_by: zip
 }
 
 #" Buildings whose address contains what was typed in the search box (at most 8).
