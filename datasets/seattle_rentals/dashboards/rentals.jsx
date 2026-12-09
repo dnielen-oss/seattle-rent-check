@@ -1,6 +1,6 @@
 import React, { useMemo } from "react";
 import { useUrlState } from "@malloyyo/dashboard";
-import { C, PageShell, FilterBar, Switch, FriendlyError, Tile, fmt, rounded, selectedZip } from "./shared/ui.jsx";
+import { C, PageShell, FilterBar, Switch, FriendlyError, Tile, fmt, rounded, selectedZip, rentIsApprox, rentText } from "./shared/ui.jsx";
 import { useRows, Chart, chartConfig } from "./shared/charts.jsx";
 import { AreaMap, Legend } from "./shared/map.jsx";
 
@@ -87,16 +87,17 @@ export default function Dashboard({ givens }) {
   const rents = new Map(rentsQ.rows.map((r) => [r.zip, r]));
   const mapRows = useMemo(() => shapes.rows.map((s) => {
     const z = stats.get(s.zip), rt = rents.get(s.zip);
-    const rent = rt ? Number(rt.median_rent) : null;
-    return { id: s.zip, shape: s.shape_geojson, value: layer === "rent" ? rent : z ? z.homes : null,
-      homes: z ? z.homes : 0, buildings: z ? z.buildings : 0, rent, moe: rt ? Number(rt.rent_moe) : null };
+    const rent = rt ? Number(rt.median_rent) : null, moe = rt ? Number(rt.rent_moe) : null;
+    const approx = rentIsApprox(rent, moe); // wide margin: gray on the map, not ranked
+    return { id: s.zip, shape: s.shape_geojson, value: layer === "rent" ? (approx ? null : rent) : z ? z.homes : null,
+      homes: z ? z.homes : 0, buildings: z ? z.buildings : 0, rent, moe, approx };
   }), [shapes.rows, byZip.rows, rentsQ.rows, layer]);
   // Rent ranking: only ZIP codes with 500+ rental homes (tiny ZIPs have wide margins of error), as on the
   // violations map. The map itself still shades every ZIP, and hover shows each margin of error.
   // Rent colors: straight steps from the lowest to the highest rent on the map (as on the main page).
-  const allRents = mapRows.filter((r) => r.rent != null).map((r) => r.rent);
+  const allRents = mapRows.filter((r) => r.rent != null && !r.approx).map((r) => r.rent);
   const rentLo = allRents.length ? Math.min(...allRents) : 0, rentHi = allRents.length ? Math.max(...allRents) : 1;
-  const byRent = mapRows.filter((r) => r.rent != null && r.homes >= 500).sort((a, b) => b.rent - a.rent);
+  const byRent = mapRows.filter((r) => r.rent != null && !r.approx && r.homes >= 500).sort((a, b) => b.rent - a.rent);
   const rank = zip ? zr.findIndex((r) => r.zip === zip) + 1 : 0;
   const mine = zip ? stats.get(zip) : null;
 
@@ -146,7 +147,7 @@ export default function Dashboard({ givens }) {
         <p className="rh-answer">
           {layer === "rent"
             ? (byRent.length ? (zip && rents.get(zip)
-                ? <>Typical rent in {zip} is <b>${fmt(rents.get(zip).median_rent)}</b> a month. Seattle: ${fmt(rentInfo && rentInfo.seattle_median_rent)}.</>
+                ? <>Typical rent in {zip} is <b>{rentText(rents.get(zip).median_rent, rents.get(zip).rent_moe)}</b> a month. Seattle: ${fmt(rentInfo && rentInfo.seattle_median_rent)}.</>
                 : <>Rent is highest in <b>{byRent[0].id}</b>: about ${fmt(byRent[0].rent)} a month. Seattle: ${fmt(rentInfo && rentInfo.seattle_median_rent)}.</>) : "Loading…")
             : zr.length ? (zip && mine
               ? <>{zip} has {rounded(mine.homes)} rental homes, {pctOf(mine.homes, allHomes)}% of Seattle's.</>
@@ -159,7 +160,7 @@ export default function Dashboard({ givens }) {
                    zmin={layer === "rent" ? rentLo : 0} colorscale={layer === "rent" ? RENT_SCALE : undefined}
                    ariaLabel={layer === "rent" ? "Map of Seattle ZIP codes shaded by typical rent" : "Map of Seattle ZIP codes shaded by number of rental homes"}
                    hover={(r) => <><b>{r.id}</b><br />
-                     {r.rent != null ? <>Typical rent: <b>${fmt(r.rent)}</b> a month{r.moe ? ` (± $${fmt(r.moe)})` : ""}<br /></> : null}
+                     {r.rent != null ? <>Typical rent: <b>{rentText(r.rent, r.moe)}</b> a month{r.moe && !r.approx ? ` (± $${fmt(r.moe)})` : ""}<br /></> : null}
                      {fmt(r.homes)} rental homes in {fmt(r.buildings)} buildings</>} />
           <div>
             <div className="rh-flabel">{layer === "rent" ? "Typical rent a month" : "Rental homes"}</div>
@@ -173,7 +174,7 @@ export default function Dashboard({ givens }) {
                 ? byRent.slice(0, 5).map((r) => <li key={r.id}><b>{r.id}</b> · ${fmt(r.rent)} a month</li>)
                 : zr.slice(0, 5).map((r) => <li key={r.zip}><b>{r.zip}</b> · {rounded(r.homes)} homes</li>)}
             </ol>
-            <p className="rh-note">{layer === "rent" ? `Rent paid, ${rentInfo ? rentInfo.rent_years : "2020–2024"}. Ranked: ZIPs with 500+ rental homes.` : "Hover the map for any ZIP code."}</p>
+            <p className="rh-note">{layer === "rent" ? `Rent paid, ${rentInfo ? rentInfo.rent_years : "2020–2024"}. Ranked: ZIPs with 500+ rental homes. Gray: approximate rent (margin over 10%).` : "Hover the map for any ZIP code."}</p>
           </div>
         </div>
       </section>
@@ -192,7 +193,7 @@ export default function Dashboard({ givens }) {
         <ul>
           <li><b>Rental buildings</b> are all buildings registered as rentals with the City of Seattle. A building is every registration at one address; condo towers register each unit separately. "Homes" are rental units.</li>
           <li><b>Building size</b> is the number of rental homes registered at the address: houses have 1, small buildings 2–19, large buildings 20 or more. A "house" can also be an ADU or one condo. Buildings that list no homes are left out. All registered rentals are homes.</li>
-          <li><b>Typical rent</b> is the median gross rent from the Census Bureau's American Community Survey, {rentInfo ? rentInfo.rent_years : "2020–2024"} (5-year estimates): half of renters pay more, half less, including utilities. It covers all renters, not only people who just moved, so new leases usually cost more. ZIP codes use the Census's ZIP code areas (ZCTAs), which closely match ZIP codes. Small ZIP codes have wider margins of error (shown on hover).</li>
+          <li><b>Typical rent</b> is the median gross rent from the Census Bureau's American Community Survey, {rentInfo ? rentInfo.rent_years : "2020–2024"} (5-year estimates): half of renters pay more, half less, including utilities. It covers all renters, not only people who just moved, so new leases usually cost more. ZIP codes use the Census's ZIP code areas (ZCTAs), which closely match ZIP codes. Small ZIP codes have wider margins of error (shown on hover). Where the margin is more than 10% of the rent, the rent shows as approximate, is gray on the map and isn't ranked.</li>
           <li><b>Bigger buildings have more homes</b>, so more chances for a violation. Per home, they aren't necessarily worse.</li>
           <li><b>ZIP code shapes</b> come from King County GIS (ZIP codes with large water bodies removed). About 3% of rentals had no ZIP code and were given the ZIP of nearby rentals.</li>
           <li>Source: Seattle Open Data (Rental Property Registration; Code Complaints and Violations), King County GIS, and the U.S. Census Bureau (American Community Survey 2020–2024).</li>

@@ -2,7 +2,7 @@ import React from "react";
 import { useQuery } from "@malloyyo/dashboard";
 import {
   C, PageShell, FilterBar, FriendlyError, Tile, useGoTo,
-  fmt, fmtDay, toDate, titleAddress, plural, inHundred, selectedZip, average, vsAverage, capital,
+  fmt, fmtDay, toDate, rentText, titleAddress, plural, inHundred, selectedZip, average, vsAverage, capital,
 } from "./shared/ui.jsx";
 
 // Building page (queries in building.malloy). Opened from a building on the main page or the
@@ -127,7 +127,7 @@ export default function Dashboard({ givens }) {
       <header>
         <h1>{found ? titleAddress(b.building_name) : "Building record"}</h1>
         {found ? <p className="rh-lead">{plural(units, "rental home")} · Seattle, WA {b.zip_code}</p> : null}
-        {found && zipRent ? <p className="rh-lead" style={{ marginTop: 6 }}>Typical rent in this ZIP: <b style={{ color: C.navy }}>${fmt(zipRent.median_rent)} a month</b>{rentInfo ? ` (Seattle: $${fmt(rentInfo.seattle_median_rent)}), ${rentInfo.rent_years}.` : "."} Rent is known per ZIP code, not per building.</p> : null}
+        {found && zipRent ? <p className="rh-lead" style={{ marginTop: 6 }}>Typical rent in this ZIP: <b style={{ color: C.navy }}>{rentText(zipRent.median_rent, zipRent.rent_moe)} a month</b>{rentInfo ? ` (Seattle: $${fmt(rentInfo.seattle_median_rent)}), ${rentInfo.rent_years}.` : "."} Rent is known per ZIP code, not per building.</p> : null}
       </header>
       <FriendlyError errors={[bQ.error, recQ.error, regsQ.error]} what="Part of this record" />
       {verdict}

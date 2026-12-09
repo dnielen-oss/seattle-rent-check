@@ -574,8 +574,8 @@ Seattle". They are never combined into one score. The wording is neutral, never 
   Downtown's police areas are small, so per area (a) its property crime looks "Lower" or "About average",
   which is misleading. Per resident (b) downtown is "Much higher" on both, but its rate is inflated by
   workers and visitors, who aren't residents. (b) is used for now because it is the usual crime rate and
-  doesn't depend on how the police drew area lines. About explains the downtown effect. Switching is one
-  line (`CRIME_RATING` in `overview.jsx`). **Waiting for the final choice.**
+  doesn't depend on how the police drew area lines. About explains the downtown effect. **Confirmed: per
+  resident** (`CRIME_RATING` in `overview.jsx`; the per-area numbers stay in the data for #30).
 - With a ZIP picked, the map sentence and the "Violent crimes a year nearby" card no longer say "about the
   Seattle average" (method a), so they can't contradict the rating.
 
@@ -593,3 +593,38 @@ Seattle". They are never combined into one score. The wording is neutral, never 
 - Types are keyword guesses (#7), so the card notes once that they are approximate.
 - **Checked** in DuckDB: 98103, last 3 years: violations mold 13, heat 10, eviction notices 7; complaints
   eviction notices 289, mold 71, then a three-way tie at 27. 98164 shows "Too few records".
+
+## 30. A "workers and visitors" note on crime ratings
+
+Crime per resident runs high where few people live but many work, shop or go out. The two crime rating
+cards of those ZIP codes say: "Many people work in or visit this area, so crime per resident runs high."
+About this data has the full explanation.
+
+**Which ZIPs** (decided by the data, so it updates with each refresh): the note shows when
+- the per-resident group is at least 2 steps above the per-area group (#28) for violent or property
+  crime, **or**
+- the police areas around the ZIP average fewer than 11,000 residents.
+
+Today that is 5 of the 23 rated ZIP codes:
+
+| ZIP | Residents per area | Why |
+|---|---|---|
+| 98104 Pioneer Square / ID | 7,352 | few residents; property About average → Much higher |
+| 98101 Downtown | 8,854 | few residents; property Lower → Much higher |
+| 98121 Belltown | 10,612 | few residents (both crimes move one step up to Much higher) |
+| 98144 | 11,726 | property About average → Much higher (its areas include Downtown / International District, 5,727 residents) |
+| 98108 | 12,605 | property Much lower → Higher (its areas include the Industrial District, 357 residents, and Georgetown, 2,628) |
+
+98122 (12,291 residents per area) moves only one step and has no note. One quirk: a ZIP's areas include
+every police area holding even one of its rentals, so 98108's list includes the University District (one
+stray rental). That adds residents and lowers its rate a little; it doesn't change its group.
+
+## 31. Rents with wide margins are shown as approximate
+
+ACS rents are survey estimates. Where the 90% margin of error is more than 10% of the rent, the page shows
+"$1,965 ± $210 (approximate)" instead of a plain number (main page card and ZIP sentence, map hovers,
+Rentals answer, building page). These ZIPs are gray on both rent maps and left out of the color scale
+and the "Highest typical rent" list, so they can't drive a comparison. Today that is 4 ZIP codes: 98164
+(±15%, 10 rental homes), 98178 (±10.9%), 98136 (±10.7%, West Seattle, 1,793 rental homes) and 98134
+(±10.2%). Before, 98164 and 98134 set the top and bottom of the rent colors. The color scale now runs from
+$1,465 to $2,483. There is no rent rating; rent never feeds the three ZIP ratings.

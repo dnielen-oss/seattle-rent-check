@@ -124,6 +124,7 @@ html, body { background: ${C.bg} !important; color: ${C.text}; margin: 0; }
 .rh-scale span { height: 8px; border-radius: 2px; }
 .rh-scale-ends { display: flex; justify-content: space-between; font-size: 11px; color: ${C.sub}; margin-top: 3px; }
 .rh-rating-line { font-size: 13.5px; margin-top: 8px; }
+.rh-rating-note { margin-top: 8px; font-size: 12.5px; line-height: 1.35; color: #5B3A52; background: #F6EEF3; border-radius: 6px; padding: 6px 8px; }
 .rh-how { margin-top: 8px; font-size: 13px; color: ${C.sub}; }
 .rh-how summary { cursor: pointer; color: ${C.navy}; font-weight: 600; }
 .rh-how[open] summary { margin-bottom: 4px; }
@@ -337,6 +338,11 @@ export function FriendlyError({ errors, what = "Some numbers" }) {
 
 // ── Formats ──────────────────────────────────────────────────────────────────────────────────
 export const fmt = (n) => (n == null || Number.isNaN(Number(n)) ? "–" : Math.round(Number(n)).toLocaleString("en-US"));
+// Rent with its margin: a ZIP whose margin of error is over 10% of its rent shows "± $X (approximate)"
+// and is left out of rent colors and rankings (DECISIONS.md #31).
+export const rentIsApprox = (rent, moe) => rent != null && moe != null && Number(moe) > 0.1 * Number(rent);
+export const rentText = (rent, moe) => (rent == null ? "–"
+  : rentIsApprox(rent, moe) ? `$${fmt(rent)} ± $${fmt(moe)} (approximate)` : `$${fmt(rent)}`);
 export const fmt1 = (n) => (n == null || Number.isNaN(Number(n)) ? "–" : Number(n).toLocaleString("en-US", { maximumFractionDigits: 1, minimumFractionDigits: 1 }));
 // Per 1,000 homes (rental units), rounded: one decimal below 1 ("0.4"), whole numbers above ("3", "53").
 export const per1000 = (count, units) => {
