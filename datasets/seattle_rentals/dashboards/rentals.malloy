@@ -1,0 +1,48 @@
+##! experimental { access_modifiers givens }
+
+// EXPLORE: Rentals. Layout in rentals.jsx. A building is every registration at one address.
+import "../rent_here.malloy"
+import "../givens.malloy"
+
+source: sel_rentals is rentals extend { where: zip ~ $ZIP }
+
+// ── What kinds of rental buildings are there? (and how many had a violation, by size) ──────
+// Step 1: one row per building with its homes and violations; step 2: group by size.
+#" Seattle's registered rental buildings: their sizes, where they are, and how many had a housing violation.
+# artifact { title="Rentals" }
+query: rentals_by_size is sel_rentals -> {
+  group_by: building
+  aggregate:
+    homes is unit_count
+    v3 is violation_count_3y
+    v_all is violation_count
+} -> {
+  where: homes > 0
+  group_by:
+    size is
+      pick '1 home' when homes = 1
+      pick '2–4 homes' when homes <= 4
+      pick '5–19 homes' when homes <= 19
+      pick '20–49 homes' when homes <= 49
+      else '50+ homes'
+    size_order is
+      pick 1 when homes = 1
+      pick 2 when homes <= 4
+      pick 3 when homes <= 19
+      pick 4 when homes <= 49
+      else 5
+  aggregate:
+    buildings is count()
+    homes_total is homes.sum()
+    with_violation_3y is count() { where: v3 > 0 }
+    with_violation_all is count() { where: v_all > 0 }
+  order_by: size_order
+}
+
+// ── Where are the rentals? (all ZIPs; the page highlights the picked one) ───────────────────
+query: rentals_by_zip is rentals -> {
+  where: zip is not null
+  group_by: zip
+  aggregate: building_count, unit_count
+  order_by: unit_count desc
+}

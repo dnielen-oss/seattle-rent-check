@@ -1,0 +1,47 @@
+##! experimental { access_modifiers givens }
+
+// EXPLORE: Crime. Layout in crime.jsx. Crime is counted by police beat ("area" on the page).
+import "../rent_here.malloy"
+import "../givens.malloy"
+
+// Crime in the areas that contain the selected ZIP's rentals (no ZIP: all of Seattle).
+source: sel_crime is crime extend { where: zips.zip ~ $ZIP }
+
+// ── Is crime going up? ───────────────────────────────────────────────────────────────────────
+#" Reported crime in Seattle: the 3-year trend, and which police areas have the most, compared with the Seattle average.
+# artifact { title="Crime" }
+query: crime_trend is sel_crime -> {
+  where: crime_type = 'Violent' | 'Property'
+  group_by:
+    month_start is offense_month::string
+    crime_type
+  aggregate: offense_count
+  order_by: month_start
+}
+
+// ── Which areas have the most crime? (all land areas; the page highlights the ZIP's areas) ───
+query: areas_ranked is crime -> {
+  where: beat_info.beat is not null and not beat_info.is_water_beat
+  group_by: beat
+  aggregate: violent_per_year, property_per_year
+}
+
+// A plain label for each area: the ZIP code with the most rental buildings in it.
+query: area_zips is rentals -> {
+  where: beat is not null and zip is not null
+  group_by: beat, zip
+  aggregate: building_count
+  order_by: beat, building_count desc
+}
+
+// The areas that contain the selected ZIP's rentals (to highlight them).
+source: sel_rentals is rentals extend { where: zip ~ $ZIP }
+query: zip_areas is sel_rentals -> {
+  where: beat is not null
+  group_by: beat
+  aggregate: building_count
+}
+
+query: crime_dates is build_info -> {
+  group_by: crime_first_month, crime_last_month
+}

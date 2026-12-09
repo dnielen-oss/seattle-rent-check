@@ -1,0 +1,46 @@
+##! experimental { access_modifiers givens }
+
+// EXPLORE: Housing problems. Layout in housing.jsx. Counts are records at registered rental
+// buildings (distinct records), like the main page's "per 1,000 homes".
+import "../rent_here.malloy"
+import "../givens.malloy"
+
+source: sel_rentals is rentals extend { where: zip ~ $ZIP }
+
+// ── Are housing problems getting better or worse? ───────────────────────────────────────────
+#" Housing problems at Seattle's rental buildings: how they changed over time, what they're about, and which ZIP codes have the most.
+# artifact { title="Housing problems" }
+query: housing is sel_rentals -> {
+  // From 2018: the city only began recording landlord-tenant complaints in 2016-2017, so earlier
+  // years aren't comparable (DECISIONS.md #23).
+  where: matched.record.record_id is not null and matched.record.opened_year >= 2018
+  group_by: opened_in is matched.record.opened_year
+  aggregate: complaint_count, violation_count
+  order_by: opened_in
+}
+
+// ── What problems are most common? ──────────────────────────────────────────────────────────
+query: problem_types_3y is sel_rentals -> {
+  where: matched.record.record_id is not null and matched.record.is_last_3_years
+  group_by: problem is matched.record.problem_type
+  aggregate: complaint_count, violation_count
+  order_by: violation_count desc
+}
+
+query: problem_types_all is sel_rentals -> {
+  where: matched.record.record_id is not null
+  group_by: problem is matched.record.problem_type
+  aggregate: complaint_count, violation_count
+  order_by: violation_count desc
+}
+
+// ── Which ZIP codes have the most violations? (all ZIPs; the page highlights the picked one) ──
+query: zips_ranked is rentals -> {
+  where: zip is not null
+  group_by: zip
+  aggregate: unit_count, violation_count, violation_count_3y, complaint_count, complaint_count_3y
+}
+
+query: housing_dates is build_info -> {
+  group_by: built_on, housing_newest_record
+}

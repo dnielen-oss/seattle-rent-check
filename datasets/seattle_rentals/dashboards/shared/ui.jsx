@@ -141,6 +141,9 @@ a.rh-ext { color: ${C.navy}; }
 // The tabs in the navy header. The building page is opened from a building, not from a tab.
 export const PAGES = [
   { slug: "overview", label: "Should I rent here?" },
+  { slug: "housing", label: "Housing problems" },
+  { slug: "crime", label: "Crime" },
+  { slug: "rentals", label: "Rentals" },
 ];
 const GIVEN_NAMES = ["ZIP", "BUILDING"];
 

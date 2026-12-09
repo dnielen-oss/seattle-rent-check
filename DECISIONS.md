@@ -381,3 +381,63 @@ median → "about half" the average; 98103's areas: 0.8 times the median → "ab
 
 **Cost.** A few very busy downtown areas pull the average up, so most areas are "below average". About
 this data says what the average is.
+
+---
+
+# Explore pages (2026-12-08)
+
+## 23. Housing trends start in 2018: the city changed what it records
+
+**Decision.** The "Are housing problems getting better or worse?" charts start in **2018**. "About this
+data" on the Housing page and the main page says why.
+
+**Why.** Complaints at rentals were flat at about 250–320 a year until 2016, then jumped to 1,240 in 2018.
+Almost all of the jump is one category the city started using: "LandLord/Tenant" complaints went from 0
+(2015) to 184 (2017) and 915 (2018). That's a change in recording, not a 5× rise in problems, so years
+before and after aren't comparable. Living-condition complaints grew more gradually (367 in 2017 → 1,895
+in 2026).
+
+**What the page says.** Last 3 years vs. the 3 before (2024–26 vs. 2021–23): violations up 48% (599 vs.
+404) and complaints up 58% (10,504 vs. 6,647), both checked in DuckDB. 2020–2022 were unusually low
+(the pandemic years), and older years only include buildings that are rentals today.
+
+## 24. How the Explore pages are built
+
+**Decision.** Three pages in the header tabs, next to the main page, with the same frame, colors and
+wording rules (#15–#22). Each has question headings, a one-sentence answer computed from the data,
+2–4 charts and "About this data".
+
+- **Housing problems:**
+  - violations and complaints each year since 2018,
+  - problem types (violations dark green, complaints light green),
+  - ZIP codes ranked by violations per 1,000 homes, with a line for Seattle as a whole.
+- **Crime:**
+  - violent and property crimes each month,
+  - areas ranked by violent or property crime per year (switch), with a dashed Seattle-average line.
+- **Rentals:**
+  - buildings and homes by building size,
+  - rental homes by ZIP,
+  - "X in 100 buildings had a violation" by size.
+
+Details that matter:
+- **The picked ZIP is amber everywhere:** its bar in the ZIP rankings, and its areas in the crime ranking
+  (added below the top 12 if needed). The tabs keep the ZIP when you switch pages (tested: Rentals → Crime
+  with 98103 drew its 6 areas in amber).
+- **Areas are labeled by their ZIP** ("Area K3 · near 98104"), the ZIP with most of the area's rental
+  buildings, because beat codes mean nothing to renters.
+- **ZIP codes with fewer than 500 rental homes aren't ranked** for violations per 1,000 homes; a handful
+  of records would put them on top.
+- **Counts with no crime or housing meaning** (buildings, homes) are neutral gray, per #17.
+- **Every chart is drawn from rows the page already has**, so a failed query shows the friendly message.
+  malloyyo's chart component prints raw error text when it runs a query itself; the main page's crime
+  charts were switched over too.
+
+**Checked.** Each page's answers were compared with DuckDB:
+- 98199 has the most violations per 1,000 homes (5.9; 98118 is close at 5.7),
+- 98109 has the most rental homes (19,205),
+- 61% of rental buildings have 1 home, and 57% of homes are in buildings with 50+.
+
+No banned words, and no sentence over 15 words outside "About this data".
+
+**Cost.** "Bigger buildings had more violations" is true per building but not per home: a 50+ building has
+50+ homes' worth of chances. "About this data" on the Rentals page says so.

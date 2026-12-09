@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
-import { VegaChart, useQuery, useUrlState } from "@malloyyo/dashboard";
+import { useQuery, useUrlState } from "@malloyyo/dashboard";
+import { Chart } from "./shared/charts.jsx";
 import {
   C, PageShell, ZipFilter, BuildingSearch, Switch, FriendlyError, Tile, Swatch, useGoTo, buildingGivens, buildingHref,
   fmt, per1000, rounded, inHundred, fmtDay, fmtMonth, titleAddress, plural, selectedZip, average, vsAverage, capital,
@@ -239,11 +240,11 @@ function CrimeTrend({ givens, zip }) {
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(420px, 1fr))", gap: 24 }}>
         <div style={{ minWidth: 0 }}>
           <div style={{ fontWeight: 700, color: C.violent, fontSize: 14 }}>Violent crimes each month{zip ? " nearby" : ""}</div>
-          <VegaChart spec={VIOLENT_CHART} query="crime_by_month" givens={givens} />
+          <Chart spec={VIOLENT_CHART} rows={rows} />
         </div>
         <div style={{ minWidth: 0 }}>
           <div style={{ fontWeight: 700, color: C.propertyText, fontSize: 14 }}>Property crimes each month{zip ? " nearby" : ""}</div>
-          <VegaChart spec={PROPERTY_CHART} query="crime_by_month" givens={givens} />
+          <Chart spec={PROPERTY_CHART} rows={rows} />
         </div>
       </div>
     </section>
@@ -309,6 +310,7 @@ function About({ dates }) {
       <ul>
         <li><b>Rental buildings</b> are all buildings registered as rentals with the City of Seattle. A building is every registration at one address; condo towers register each unit separately. "Homes" are the rental units in them.</li>
         <li><b>Complaints and violations</b> are the city's housing code records since 2003: problems like no heat, mold, leaks or pests, landlord-tenant issues, and buildings found unfit to live in. A record counts for the whole building, even if it was about one unit. Records are matched by address, or by being filed at the same map point (a corner or neighboring address on the same lot).</li>
+        <li><b>"Since 2003"</b> includes years before the city recorded landlord-tenant complaints (2016–2017), so older complaint counts are lower.</li>
         <li><b>Per 1,000 homes</b> divides by the number of rental units, so big and small areas compare fairly.</li>
         <li><b>The map's squares</b> are blocks about 250 m (800 ft) wide. They show every housing record there, at rentals and other homes.</li>
         <li><b>Crime</b> is crimes reported to the Seattle Police Department, Dec 2023 – Nov 2026, per year. Not every crime is reported. "Violent" and "property" follow the police department's categories; simple assault, drugs and fraud are in neither.</li>
