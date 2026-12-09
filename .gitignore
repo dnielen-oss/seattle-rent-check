@@ -4,3 +4,5 @@ __pycache__/
 data/raw/
 data/*_output.txt
 site_local/
+node_modules/
+screenshots/

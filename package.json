@@ -1,0 +1,8 @@
+{
+  "name": "should-i-rent-here-seattle",
+  "private": true,
+  "description": "Dashboard dependencies bundled into the site by `malloyyo dashboard bundle` (Plotly draws the beat map and the housing heat map).",
+  "dependencies": {
+    "plotly.js-dist-min": "3.1.0"
+  }
+}

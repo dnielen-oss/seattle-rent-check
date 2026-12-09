@@ -41,6 +41,13 @@ HOUSING_TYPES = """
 KEYWORDS = (r"(?i)\b(no heat|heat(er|ing)?|hot water|mold|mould|leak\w*|sewage|pest|rodent|rats?|mice|"
             r"cockroach\w*|roach\w*|bed ?bugs?|elevator|tenant|landlord|apartment|smoke (detector|alarm)|"
             r"electrical|outlet|ceiling|plumbing|toilet|broken window|security deposit|evict\w*)\b")
+# Keyword validation (DECISIONS.md #11): records about noise, short-term rentals or parking got in
+# only through "apartment/tenant/landlord". Leave them out unless they also name a condition.
+NOT_HOUSING = (r"(?i)\b(music|noise|noisy|loud|amplified|bass|party|parties|barking|airbnb|"
+               r"short[- ]term rental|parking|garage door|towing|towed)\b")
+CONDITION = (r"(?i)\b(no heat|heat(er|ing)?|hot water|mold|mould|leak\w*|sewage|sewer|pest|rodent|rats?|mice|"
+             r"cockroach\w*|roach\w*|bed ?bugs?|elevator|smoke (detector|alarm)|electrical|wiring|outlet|"
+             r"ceiling|plumbing|toilet|windows?|flood\w*|water)\b")
 
 # Problem type from the description (and type field), first match wins. Physical problems are
 # checked before tenant-rights words, so "no heat, landlord ignoring us" counts as heat.
@@ -48,10 +55,15 @@ PROBLEM_TYPES = [
     # City shorthand for tenant-rights cases (POTA = Prohibited Acts, TRAO = relocation assistance,
     # INRENT = rent increase) is checked first: those records are about rights, even if they mention repairs.
     ("Eviction, notices & rent", r"\bPOTA\b|\bTRAO\b|\bINRENT\b|rights? inquiry|tenant rights"),
-    ("Heat & hot water", r"no heat|heat(er|ing)?\b|furnace|boiler|hot water|space heater"),
+    # Only a real LACK of heat or hot water; "hot water tank" or "space heater" alone doesn't count.
+    ("Heat & hot water", r"no heat|without heat|lack of heat|insufficient heat|"
+                         r"\bheat(ing)? (is |was |has )?(not|out|off|broken|doesn|does not|isn|stopped)|"
+                         r"furnace|boiler|broiler|no hot water|without hot water|hot water (is |was )?(not|out|off)|"
+                         r"luke ?warm|heaters? (is |are |was )?(broken|defective|not|doesn|does not)|\bno (heat|hot)"),
     ("Mold, leaks & moisture", r"mold|mould|leak|moisture|damp|water damage|flood|roof"),
     ("Plumbing & sewage", r"plumb|toilet|sewage|sewer|drain|clog|sink|shower|no water|water heater"),
     ("Pests", r"\bpest|rodent|\brats?\b|\bmice\b|mouse|roach|bed ?bug|insect|infest"),
+    ("Garbage & sanitation", r"garbage|trash|dumpster|sanita|urine|feces|filth"),
     ("Electrical & fire safety", r"electric|outlet|wiring|\bpower\b|smoke (detector|alarm)|carbon monoxide|fire"),
     ("Elevator & access", r"elevator|wheelchair|disab|accessib"),
     ("Doors, windows & security", r"door|window|\block|security|intercom|gate"),
@@ -80,7 +92,9 @@ SELECT recordnum, recordtype, recordtypemapped, recordtypedesc, description,
 FROM '{RAW}/violations.parquet'
 WHERE (({HOUSING_TYPES})
        OR (recordtypedesc IS NULL AND recordtype <> 'Tenant Relocation'
-           AND regexp_matches(coalesce(description, ''), '{KEYWORDS}')))
+           AND regexp_matches(coalesce(description, ''), '{KEYWORDS}')
+           AND NOT (regexp_matches(coalesce(description, ''), '{NOT_HOUSING}')
+                    AND NOT regexp_matches(coalesce(description, ''), '{CONDITION}'))))
   AND CAST(opendate AS DATE) <= DATE '{TODAY}'          -- drop future-dated records
 """).df()
 v["by_type"] = v["by_type"].fillna(False)

@@ -92,6 +92,8 @@ matters:
 | Rentals with a violation, last 3 years | 266 | 644 |
 | Complaints, all years | 24,347 | 38,834 |
 
+(Counts before the keyword fix in #11; after it: 6,639 violations, 4,663 of them included by keyword.)
+
 Spot checks of keyword-included violations found real housing problems (severe mold, a collapsed roof,
 rodent infestations, broken heat), so they're included and flagged.
 
@@ -145,3 +147,71 @@ filled in, and the records matched the database.
 
 **Cost / fallback.** Drill only works in tables drawn by malloyyo's renderer. If a custom (JSX) list is
 needed later, it can link to the same `building.html?%24BUILDING=…` address directly.
+
+## 11. Checking the keyword-included records by hand (50-record sample)
+
+**What I did.** I drew a random sample of 50 records that were included because of their
+description (`included_by_keyword`): 25 complaints and 25 violations, spread evenly over 2004–2025.
+I read each one's description (in the raw city data; descriptions are not published) and marked
+whether it's really a housing-condition problem.
+
+**Result: 48 of 50 (96%) were real housing-condition problems:** no heat, sewage backups, mold, roaches
+and rodents, leaks through ceilings, broken windows, exposed wiring. The 2 that weren't:
+- a broken safety mechanism on an apartment complex's **parking gate**,
+- a dispute about **people living in an attic** (a real tenant problem, but not a physical condition).
+
+**Pattern in the misses.** Both got in only through the broad words *apartment / tenant / landlord*.
+3,193 records were included by those words alone. In a sample of 20 of them most were still real
+problems (a sinking floor, sewer backups, water shut off, a blocked fire exit), so dropping the words
+would lose more than it saves. The non-housing ones were about **noise** (an outdoor music event),
+**short-term rentals** (Airbnb) and **parking/garage doors**.
+
+**Fix.** A blank-category record about noise, parties, Airbnb or parking is now left out unless it also
+names a condition (heat, mold, leaks, pests, water, wiring…). That removed 227 records (45,490 → 45,263).
+On the same sample, 48 of the 49 records still included are housing-condition problems (98%).
+
+**Problem types (also checked).** The type was more often wrong than the inclusion. "Heat & hot water"
+was triggered by any mention of a heater or hot-water tank, even in records about roaches or ceiling
+leaks. Now it needs an actual lack of heat or hot water ("no heat", "furnace", "no hot water",
+"heater broken"), and a new **Garbage & sanitation** type catches garbage and filth. Wrong types in the
+sample fell from about 7 to about 4. The rest are records listing several problems, where the one
+type shown is a secondary one. Problem types stay labeled as approximate.
+
+## 12. The building list uses plain links, not `# drill` (main page)
+
+**Decision.** On the main page, each building in the ranked list is a plain link to
+`building.html?$BUILDING=<address>`, the same address `# drill` produces (built with malloyyo's own
+`filters.oneOf()`, the function drill uses).
+
+**Why.** The main page is a custom (JSX) page, because the maps and charts need it. malloyyo
+deliberately doesn't let custom pages use its drill-enabled table (`Panel`). Drill itself works on the
+built site (decision 10), so the link goes to exactly the page drill would open. Tested 2026-12-08 on the
+built static site: clicking 720 N 80TH ST in the 98103 list opened its page with the right records.
+
+**Cost.** Inside `malloyyo dashboard dev` the links don't work (its preview can't follow links between
+pages). They work on the built and published site, which is what visitors use.
+
+## 13. Default to the last 3 years, and keep the crime map citywide
+
+**Decision.** The main page opens on housing records from the **last 3 years**, with a switch to
+**all years (since 2003)**. The switch covers the headline numbers, the heat map and the building
+ranking, and it's kept in the page address so a view can be shared. The beat map always shows all 51
+land beats, with the selected ZIP's beats outlined.
+
+**Why.** A renter cares about how a building is run now. 3317 NE 135TH ST has 9 violations, all from
+2004–2008, and shouldn't top today's list. Three years also matches the crime window. Keeping the beat
+map citywide lets you compare the ZIP's beats with the rest of Seattle instead of seeing them alone.
+
+**Cost.** In the last 3 years only 477 buildings had a confirmed violation, so in most ZIPs the bottom of
+the top-300 list is buildings ranked by complaints, or with none. The page says so. The all-years view
+shows the longer history.
+
+## 14. Water beats are drawn gray and left out of comparisons
+
+**Decision.** SPD beats H1, H2, H3 (the Harbor Unit: Puget Sound and Lake Washington) and 99 (mostly
+Lake Union) are drawn in light gray on the map. They're left out of the color scale and of "×
+the median beat", and labeled as water beats when you hover over them.
+
+**Why.** They're almost entirely water: H1 alone is 92 km² of Puget Sound. They have no rentals (99 has 5,
+probably houseboats), and H2/H3 had no offenses at all in 3 years. Shading them would paint the Sound as
+"safe" and pull the median down. The other 51 beats are the land beats.

@@ -32,7 +32,7 @@ they can contain names and unit numbers). Every record keeps a link to the city'
 | `last_complaint_date`, `last_violation_date` | Most recent matched record of each kind. |
 | `record_url` | The registration's page on the city's permit portal. |
 
-## housing_records.parquet: one row per housing complaint or violation (45,490)
+## housing_records.parquet: one row per housing complaint or violation (45,263)
 
 Filtered from all code complaints and violations (FEASIBILITY.md section 2): any record typed
 LandLord/Tenant; Emergency records not about trees, construction, vacant buildings or land use; Unfit
@@ -45,8 +45,8 @@ Building orders; plus untyped records whose description mentions a housing probl
 | `record_type` | Complaint, Notice of Violation, Citation or Unfit Building. |
 | `record_categories` | The city's category text, e.g. `Emergency , LandLord/Tenant`; `(none)` when blank. |
 | `matched_by` | `Record type` (the category says housing) or `Description keywords` (category blank; the description mentions heat, mold, pests…). Keywords only decide *whether* a record is about housing, never whether it is a violation. |
-| `included_by_keyword` | True/false version of the same: true for the 19,167 records included because of their description (4,680 of the 6,656 violations). |
-| `problem_type` | What the record is about, from keywords: Heat & hot water; Mold, leaks & moisture; Plumbing & sewage; Pests; Electrical & fire safety; Elevator & access; Doors, windows & security; Structure & repairs; Eviction, notices & rent; Other / not described. Approximate. |
+| `included_by_keyword` | True/false version of the same: true for the 18,940 records included because of their description (4,680 of the 6,656 violations). |
+| `problem_type` | What the record is about, from keywords: Heat & hot water; Mold, leaks & moisture; Plumbing & sewage; Pests; Garbage & sanitation; Electrical & fire safety; Elevator & access; Doors, windows & security; Structure & repairs; Eviction, notices & rent; Other / not described. Approximate. |
 | `problem_group` | `Living conditions`, `Tenant rights` (eviction, notices, rent) or `Other`. |
 | `is_emergency` | The city tagged it Emergency (e.g. no heat, sewage). |
 | `opened_date` | Date the record was opened. Records dated in the future are dropped. |
@@ -77,7 +77,7 @@ Building orders; plus untyped records whose description mentions a housing probl
 
 | Column | Meaning |
 |---|---|
-| `beat`, `sector`, `precinct` | Beat code (e.g. `B2`), its sector letter and precinct. Beat `99` is a catch-all of water and edge areas. |
+| `beat`, `sector`, `precinct` | Beat code (e.g. `B2`), its sector letter and precinct. Beats `H1`, `H2`, `H3` (SPD Harbor Unit) and `99` (mostly Lake Union) are water beats with almost no rentals; the model flags them `is_water_beat`. |
 | `area_km2` | Area in square kilometers. |
 | `center_lat`, `center_lon` | Center point, for labels. |
 | `shape_geojson` | The beat's outline as GeoJSON text, simplified to about 5 m, for the map. |

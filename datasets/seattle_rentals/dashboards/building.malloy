@@ -1,20 +1,58 @@
 ##! experimental { access_modifiers givens }
 
-// BUILDING DETAIL PAGE (minimal version for the drill test). Opened by clicking a building.
+// BUILDING DETAIL PAGE. Opened from the main page's building list (building.html?$BUILDING=…);
+// layout in building.jsx. A building is every rental registration at one normalized address.
 import "../rent_here.malloy"
 import "../givens.malloy"
 
-#" Housing complaints and confirmed violations at one building, with links to the city's records.
+source: sel_building is rentals extend { where: building_id ~ $BUILDING }
+
+#" One rental building: its units and registrations, every housing complaint and confirmed violation at its address, and crime in its police beat.
 # artifact { title="Building details" }
-query: building is rentals -> {
-  where: building_id ~ $BUILDING
-  group_by:
-    record_kind is matched.record.record_kind
-    opened is matched.record.opened_date
-    problem is matched.record.problem_type
-    status is matched.record.status
-    # link
-    city_record is matched.record.record_url
+query: building is sel_building -> {
+  aggregate:
+    building_name is max(building_id)
+    zip_code is max(zip)
+    beat_code is max(beat)
+    lat_c is avg(lat)
+    lon_c is avg(lon)
+    rental_count, unit_count,
+    complaint_count, violation_count, complaint_count_3y, violation_count_3y,
+    last_complaint is max(last_complaint_date)
+    last_violation is max(last_violation_date)
+}
+
+// The registrations at this address (condo towers can have dozens).
+query: building_registrations is sel_building -> {
+  group_by: permit_id, address, units, registered_date, expires_date, record_url
+  order_by: address, permit_id
+}
+
+// Every housing record matched to the building, once each (registrations share them).
+query: building_records is sel_building -> {
   where: matched.record.record_id is not null
-  order_by: opened desc
+  group_by:
+    record_id is matched.record.record_id
+    record_kind is matched.record.record_kind
+    record_type is matched.record.record_type
+    opened is matched.record.opened_date
+    problem_type is matched.record.problem_type
+    is_emergency is matched.record.is_emergency
+    status is matched.record.status
+    last_inspection is matched.record.last_inspection_date
+    last_result is matched.record.last_inspection_result
+    record_address is matched.record.address
+    included_by_keyword is matched.record.included_by_keyword
+    record_url is matched.record.record_url
+  aggregate:
+    // "Same address" if any registration matched it by address, else "Same parcel point"
+    match is min(matched.match)
+  order_by: opened desc, record_id
+}
+
+// Crime per year in every beat (to show the building's beat next to the median beat).
+query: beat_crime_all is crime -> {
+  where: beat_info.beat is not null and not beat_info.is_water_beat
+  group_by: beat
+  aggregate: violent_per_year, property_per_year
 }

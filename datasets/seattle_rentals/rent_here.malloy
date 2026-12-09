@@ -32,7 +32,7 @@ source: build_info is build_info_table include {
 
 // ── beats ──────────────────────────────────────────────────────────────────────────────────
 #" Seattle Police Department beats (55): the small patrol areas crime is counted in.
-#(agent) Beat 99 is a catch-all of water and edge areas with almost no rentals.
+#(agent) H1-H3 (Harbor Unit) and 99 are water beats (is_water_beat) with almost no rentals: leave them out of rankings and medians.
 source: beats is beats_table include {
   public:
     #" Beat code, e.g. B2. The first letter is the sector.
@@ -51,6 +51,10 @@ source: beats is beats_table include {
     shape_geojson
 } extend {
   primary_key: beat
+
+  public dimension:
+    #" True for SPD's water beats: H1-H3 (Harbor Unit: Puget Sound and Lake Washington) and 99 (mostly Lake Union). They have almost no rentals; leave them out of beat rankings and medians.
+    is_water_beat is beat = 'H1' | 'H2' | 'H3' | '99'
 }
 
 // ── housing_records ────────────────────────────────────────────────────────────────────────
@@ -236,6 +240,8 @@ source: rentals is rentals_table include {
     rentals_with_violation is count() { where: violations_all > 0 }
     #" Buildings with at least one confirmed violation, any year.
     buildings_with_violation is count(building_id) { where: violations_all > 0 }
+    #" Buildings with at least one confirmed violation opened in the last 3 years.
+    buildings_with_violation_3y is count(building_id) { where: violations_3y > 0 }
     # percent
     #" Share of buildings with at least one confirmed violation, any year.
     building_violation_share is buildings_with_violation / nullif(building_count, 0)
