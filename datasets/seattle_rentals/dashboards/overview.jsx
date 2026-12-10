@@ -6,6 +6,7 @@ import {
   fmt, fmt1, per1000, rounded, rentIsApprox, rentText, inHundred, fmtDay, fmtMonth, titleAddress, plural, selectedZip, average, vsAverage, capital,
 } from "./shared/ui.jsx";
 import { SafeMap, SEATTLE_BOUNDS, fitBounds, scale, gradient, fifths, stepScale, StepLegend } from "./shared/map.jsx";
+import { useBudget } from "./shared/budget.jsx";
 import { mostlyText, topType, topTypesLine } from "./shared/problems.jsx";
 import { SelectionPanel } from "./shared/selection.jsx";
 import { RankedList, usePick, boundsOf } from "./shared/ranked.jsx";
@@ -17,6 +18,7 @@ import { RankedList, usePick, boundsOf } from "./shared/ranked.jsx";
 
 const CELL_LAT = 0.00225; // must match overview.malloy (about 250 m)
 const CELL_LON = 0.00333;
+const NONE = []; // a stable empty list
 const MAP_W = 640, MAP_H = 720; // the map card is taller than wide, like Seattle
 
 // Map colors: soft purple shading for crime, strong green squares for housing problems.
@@ -64,7 +66,7 @@ function AtAGlance({ h, city, crime, cityAvg, zip, zipBeats, recent, rent, rentM
 }
 
 // ── The combined map ─────────────────────────────────────────────────────────────────────────
-function NeighborhoodMap({ givens, zip, zipBeats, beats, water, recent, cityAvg, answer, rents, zipShapes, seattleRent, housingKind, setHousingKind, zipRates, zipProbs, zipHomes }) {
+function NeighborhoodMap({ givens, zip, zipBeats, beats, water, recent, cityAvg, answer, rents, zipShapes, seattleRent, housingKind, setHousingKind, zipRates, zipProbs, zipHomes, outZips = [] }) {
   // Two control rows: what colors the areas (crime, rent or nothing), and whether housing problems show.
   const [colorBy, setColorBy] = useUrlState("color", "crime");
   const [houses, setHouses] = useUrlState("problems", "show");
@@ -156,12 +158,14 @@ function NeighborhoodMap({ givens, zip, zipBeats, beats, water, recent, cityAvg,
         customdata: dots.map((r) => `dot:${r.building}`),
         marker: { size: dots.map((r) => dotSize(r.violations)), color: C.violation, opacity: 0.9 } });
     }
+    if (outZips.length) t.push({ name: "over-budget", geojson: geo, locations: outZips.map((z) => `zip:${z}`), z: outZips.map(() => 0),
+      colorscale: [[0, "rgba(255,255,255,0.62)"], [1, "rgba(255,255,255,0.62)"]], marker: { line: { width: 0 } }, hoverinfo: "skip" });
     if (focus && focus !== pick) t.push({ name: "focus", geojson: geo, locations: [fid(focus)], z: [0],
       colorscale: [[0, "rgba(11,37,69,0.10)"], [1, "rgba(11,37,69,0.10)"]], marker: { line: { width: 3, color: C.navy } }, hoverinfo: "skip" });
     if (pick) t.push({ name: "pick", geojson: geo, locations: [fid(pick)], z: [0],
       colorscale: [[0, "rgba(230,159,0,0.10)"], [1, "rgba(230,159,0,0.10)"]], marker: { line: { width: 4, color: C.picked } }, hoverinfo: "skip" });
     return t;
-  }, [geo, beats, water, cells, shown, picked, showCrime, showHousing, showRent, rentZips, approxZips, crimeSteps, cField, hField, cMax, hMax, housingKind, zip, pick, focus, showDots, showGlow, dots]);
+  }, [geo, beats, water, cells, shown, picked, showCrime, showHousing, showRent, rentZips, approxZips, crimeSteps, cField, hField, cMax, hMax, housingKind, zip, pick, focus, showDots, showGlow, dots, outZips]);
 
   // Open on Seattle's city limits; with a ZIP picked, on that ZIP's housing squares.
   const pickShape = useMemo(() => {
@@ -481,8 +485,13 @@ function About({ dates }) {
 }
 
 // ── Page ─────────────────────────────────────────────────────────────────────────────────────
-export default function Dashboard({ givens }) {
-  const zip = selectedZip(givens);
+export default function Dashboard({ givens: rawGivens }) {
+  // "Max rent": queries follow the ZIP codes within the budget (shared/budget.jsx).
+  const budget = useBudget(rawGivens);
+  const givens = budget.givens;
+  const zip = selectedZip(rawGivens);
+  // ZIPs above the budget, dimmed on the map (a stable list, so the map isn't redrawn on every render).
+  const outZips = useMemo(() => (budget.max == null || zip ? NONE : budget.outShapes.map((x) => x.id)), [budget.max, budget.outShapes, zip]);
   const [years, setYears] = useUrlState("years", "3");
   const recent = years === "3";
   const datesQ = useQuery({ query: "data_dates" });
@@ -525,12 +534,12 @@ export default function Dashboard({ givens }) {
     }
   }
 
-  const filtersBar = <FilterBar givens={givens} size years />;
+  const filtersBar = <FilterBar givens={rawGivens} size years rent />;
   const errors = [ovQ.error, cityQ.error, crimeQ.error, beatsQ.error, waterQ.error, zipBeatsQ.error, zipCrimeQ.error, zipViolQ.error, zipProbQ.error, rentAllQ.error, zipShapesQ.error];
 
   return (
     <PageShell current="overview" filtersBar={filtersBar}
-               panel={<SelectionPanel givens={givens} />}>
+               panel={<SelectionPanel givens={rawGivens} budgetLine={budget.line} />}>
       <header>
         <h1>Where should I rent in Seattle?</h1>
         <p className="rh-lead">Check a property's problems and nearby crime before you sign a lease.</p>
@@ -553,7 +562,8 @@ export default function Dashboard({ givens }) {
                        cityAvg={cityAvg} answer={answer} rents={rentAllQ.rows || []} zipShapes={zipShapesQ.rows || []}
                        seattleRent={seattleRent} housingKind={housingKind} setHousingKind={setHousingKind}
                        zipRates={zipViolQ.rows || []} zipProbs={zipProbQ.rows || []}
-                       zipHomes={new Map((zipCrimeQ.rows || []).map((r) => [r.zip, Number(r.rental_homes)]))} />
+                       zipHomes={new Map((zipCrimeQ.rows || []).map((r) => [r.zip, Number(r.rental_homes)]))}
+                       outZips={outZips} />
       <Buildings givens={givens} zip={zip} recent={recent} />
       <CrimeTrend givens={givens} zip={zip} />
       <About dates={dates} />

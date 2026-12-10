@@ -38,7 +38,7 @@ function Rating({ label, color, step, title, loading }) {
   );
 }
 
-export function SelectionPanel({ givens, fallbackZip = null }) {
+export function SelectionPanel({ givens, fallbackZip = null, budgetLine = null }) {
   const [open, setOpen] = useState(true);
   const [pick] = usePick();
   const zipsQ = useQuery({ query: "panel_zips" });
@@ -87,7 +87,7 @@ export function SelectionPanel({ givens, fallbackZip = null }) {
     return (
       <section className="rh-sel slim" aria-label="Your selection" aria-live="polite">
         <div className="rh-sel-inner"><span className="rh-sel-k">Your selection</span>
-          <span>Showing all of Seattle. Pick a ZIP code to see how it rates.</span></div>
+          <span>{budgetLine ? <>{budgetLine} Pick one to see how it rates.</> : "Showing all of Seattle. Pick a ZIP code to see how it rates."}</span></div>
       </section>
     );
   }

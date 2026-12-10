@@ -879,3 +879,24 @@ both rent maps (main page and Rentals) now use five clear steps instead.
 - **A light area downtown is correct.** Central Business District & Denny Triangle is small, with
   60–85 violent crimes a year, so it is "Lower" per area. The panel's per-resident rating for 98101
   stays "Much higher" (#28, #30).
+
+## 40. "Max rent": where could I rent?
+
+A "Max rent" menu in the filter bar of the main, Housing, Crime and Rentals pages: Any, $1,500, $1,750,
+$2,000, $2,250, $2,500. "Clear filters" resets it.
+
+- **How it works:** rent is known per ZIP code (Census ACS), so a budget picks the ZIP codes whose
+  typical rent is at or below it. The page's queries then follow those ZIPs through the same `$ZIP`
+  filter the ZIP menu uses (`filters.oneOf("98102", "98104", …)`). So the cards, lists, the property
+  list and crime around those ZIPs all follow the budget. Code: `shared/budget.jsx`; queries
+  `budget_rents` and `budget_shapes` in each page's .malloy.
+- **A ZIP picked in the ZIP menu wins:** its numbers show even if its rent is above the budget.
+- **Approximate rents** (margin over 10%) are included and counted: "16 ZIP codes have typical rent
+  at or under $2,000 (3 approximate)." This line replaces the slim "Your selection" line when no ZIP
+  is picked.
+- **Maps:** ZIP codes above the budget get a pale veil (white at 62%) on the main map and the Explore
+  maps.
+- **Memoized:** the filters object is built once per change. A new object on every render restarted
+  every query and redrew the maps without end.
+- **Checked** in DuckDB: at $2,000, 16 ZIP codes (3 approximate: 98134, 98136, 98178), 12,691 rental
+  properties and about 102,000 homes, as on the page.

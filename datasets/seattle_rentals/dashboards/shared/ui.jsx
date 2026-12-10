@@ -92,6 +92,8 @@ html, body { background: ${C.bg} !important; color: ${C.text}; margin: 0; }
 .rh-zip > * { background: transparent !important; border: 0 !important; margin: 0 !important; padding: 0 !important; }
 .rh-zip label, .rh-zip .dash-label { color: ${C.sub}; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
 .rh-zip select { font-size: 16px; min-width: 150px; min-height: 42px; border: 1px solid ${C.inputBorder} !important; border-radius: 8px !important; padding: 6px 10px; background: #fff; color: ${C.text}; }
+.rh-rent { display: flex; flex-direction: column; }
+.rh-rent select { font-size: 16px; min-width: 110px; min-height: 42px; border: 1px solid ${C.inputBorder}; border-radius: 8px; padding: 6px 10px; background: #fff; color: ${C.text}; }
 .rh-clear { all: unset; cursor: pointer; min-height: 42px; box-sizing: border-box; padding: 0 16px; display: inline-flex; align-items: center; border-radius: 8px;
   border: 1px solid ${C.navy}; color: ${C.navy}; background: #fff; font-size: 15px; font-weight: 700; }
 .rh-clear:hover { background: ${C.navy}; color: #fff; }
@@ -312,14 +314,15 @@ export function PageShell({ current, filtersBar, panel, children, footer }) {
 // counts rentals or housing problems) building size and the years switch, plus "Clear filters".
 // Clearing resets ZIP, size, years and the search box; maps then zoom back to all of Seattle.
 const SIZE_OPTIONS = [["", "All"], ["Houses (1 home)", "Houses"], ["Small buildings (2–19 homes)", "Small"], ["Large buildings (20+ homes)", "Large"]];
-export function FilterBar({ givens, size = false, years = false, extra = null }) {
+export function FilterBar({ givens, size = false, years = false, rent = false, extra = null }) {
   const zipG = useGiven("ZIP"), sizeG = useGiven("SIZE");
   const [yearsV, setYears] = useUrlState("years", "3");
   const [pickV, setPick] = useUrlState("pick", ""); // an item picked in a map's list (shared/ranked.jsx)
+  const [maxrent, setMaxrent] = useUrlState("maxrent", "any"); // "Max rent" budget (shared/budget.jsx)
   const [searchKey, setSearchKey] = useState(0);
   const sizeNow = SIZE_OPTIONS.find(([v]) => v && String(sizeG.value || "").includes(v.split(" (")[0]));
-  const anySet = !!(zipG.value || sizeG.value || yearsV !== "3" || pickV);
-  const clear = () => { zipG.set(""); sizeG.set(""); setYears("3"); setPick(""); setSearchKey((k) => k + 1); };
+  const anySet = !!(zipG.value || sizeG.value || yearsV !== "3" || pickV || (maxrent && maxrent !== "any"));
+  const clear = () => { zipG.set(""); sizeG.set(""); setYears("3"); setPick(""); setMaxrent("any"); setSearchKey((k) => k + 1); };
   return (
     <>
       <div className="rh-filters-title">Filter this page<small>Pick one or more</small></div>
@@ -338,6 +341,14 @@ export function FilterBar({ givens, size = false, years = false, extra = null })
           <div className="rh-flabel">Years</div>
           <Switch label="Years" value={yearsV} onChange={setYears} options={[["3", "Last 3 years"], ["all", "Since 2003"]]} />
         </div>
+      ) : null}
+      {rent ? (
+        <label className="rh-rent">
+          <span className="rh-flabel">Max rent</span>
+          <select value={maxrent || "any"} onChange={(e) => setMaxrent(e.target.value)} aria-label="Max rent (typical rent in the ZIP code)">
+            {[["any", "Any"], ["1500", "$1,500"], ["1750", "$1,750"], ["2000", "$2,000"], ["2250", "$2,250"], ["2500", "$2,500"]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
+        </label>
       ) : null}
       <button className="rh-clear" onClick={clear} aria-disabled={!anySet}>Clear filters</button>
     </>

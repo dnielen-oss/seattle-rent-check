@@ -3,6 +3,7 @@ import { useUrlState } from "@malloyyo/dashboard";
 import { C, PageShell, FilterBar, Switch, FriendlyError, Tile, HowTo, fmt, fmt1, rounded, selectedZip, rentIsApprox, rentText } from "./shared/ui.jsx";
 import { useRows, Chart, chartConfig } from "./shared/charts.jsx";
 import { AreaMap, Legend, fifths, stepScale, StepLegend } from "./shared/map.jsx";
+import { useBudget } from "./shared/budget.jsx";
 import { RankedList, usePick } from "./shared/ranked.jsx";
 import { SelectionPanel } from "./shared/selection.jsx";
 import { mostlyText } from "./shared/problems.jsx";
@@ -55,8 +56,11 @@ const lollipopSpec = {
   ],
 };
 
-export default function Dashboard({ givens }) {
-  const zip = selectedZip(givens);
+export default function Dashboard({ givens: rawGivens }) {
+  // "Max rent": queries follow the ZIP codes within the budget (shared/budget.jsx).
+  const budget = useBudget(rawGivens);
+  const givens = budget.givens;
+  const zip = selectedZip(rawGivens);
   const [years, setYears] = useUrlState("years", "3");
   const recent = years === "3";
   const sizes = useRows("rentals_by_size", givens);
@@ -118,11 +122,11 @@ export default function Dashboard({ givens }) {
   });
   const smallR = lolli[0], bigR = lolli[lolli.length - 1];
 
-  const filtersBar = <FilterBar givens={givens} size years />;
+  const filtersBar = <FilterBar givens={rawGivens} size years rent />;
 
   return (
     <PageShell current="rentals" filtersBar={filtersBar}
-               panel={<SelectionPanel givens={givens} />}>
+               panel={<SelectionPanel givens={rawGivens} budgetLine={budget.line} />}>
       <header>
         <h1>Rental properties</h1>
         <p className="rh-lead">See what kinds of rentals there are, where they are, and how many had problems.</p>
@@ -172,7 +176,7 @@ export default function Dashboard({ givens }) {
             : "Loading…"}
         </p>
         <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 560px) minmax(240px, 1fr)", gap: 24, alignItems: "start" }}>
-          <AreaMap rows={layer === "rent" ? mapRows.map((r) => ({ ...r, value: r.value == null ? null : rentSteps.groupOf(r.value) })) : mapRows} light={layer === "rent" ? C.rentLight : C.rentalLight} dark={layer === "rent" ? C.rentDark : C.rentalDark}
+          <AreaMap dimShapes={zip ? budget.none : budget.outShapes} rows={layer === "rent" ? mapRows.map((r) => ({ ...r, value: r.value == null ? null : rentSteps.groupOf(r.value) })) : mapRows} light={layer === "rent" ? C.rentLight : C.rentalLight} dark={layer === "rent" ? C.rentDark : C.rentalDark}
                    picked={zip ? [zip] : []} height={640} opacity={layer === "rent" ? 0.75 : 0.65} pick={pick} focus={focus} onPick={setPick}
                    zmin={0} zmax={layer === "rent" ? 4 : undefined} colorscale={layer === "rent" ? stepScale(C.rentSteps) : undefined}
                    ariaLabel={layer === "rent" ? "Map of Seattle ZIP codes shaded by typical rent" : "Map of Seattle ZIP codes shaded by number of rental homes"}

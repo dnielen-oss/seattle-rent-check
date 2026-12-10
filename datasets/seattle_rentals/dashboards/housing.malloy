@@ -94,3 +94,12 @@ query: panel_areas is crime -> {
   group_by: beat, area_name is beat_info.area_name, population is beat_info.population_2020
   aggregate: violent_per_year, property_per_year
 }
+
+// ── "Max rent" budget filter (shared/budget.jsx) ─────────────────────────────────────────────
+// Every ZIP code's typical rent, and its outline for dimming ZIPs above the budget on maps.
+query: budget_rents is rents -> {
+  group_by: zip, median_rent, rent_moe
+}
+query: budget_shapes is zips -> {
+  group_by: zip, shape_geojson
+}

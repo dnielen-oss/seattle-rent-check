@@ -246,3 +246,12 @@ query: dots_all is sel_rentals -> {
   order_by: violations desc
   limit: 5000
 }
+
+// ── "Max rent" budget filter (shared/budget.jsx) ─────────────────────────────────────────────
+// Every ZIP code's typical rent, and its outline for dimming ZIPs above the budget on maps.
+query: budget_rents is rents -> {
+  group_by: zip, median_rent, rent_moe
+}
+query: budget_shapes is zips -> {
+  group_by: zip, shape_geojson
+}

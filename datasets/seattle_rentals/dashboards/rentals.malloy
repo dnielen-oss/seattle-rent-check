@@ -103,3 +103,12 @@ query: panel_areas is crime -> {
 query: rentals_total is sel_rentals -> {
   aggregate: building_count, unit_count
 }
+
+// ── "Max rent" budget filter (shared/budget.jsx) ─────────────────────────────────────────────
+// Every ZIP code's typical rent, and its outline for dimming ZIPs above the budget on maps.
+query: budget_rents is rents -> {
+  group_by: zip, median_rent, rent_moe
+}
+query: budget_shapes is zips -> {
+  group_by: zip, shape_geojson
+}

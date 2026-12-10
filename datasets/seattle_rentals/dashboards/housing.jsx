@@ -3,6 +3,7 @@ import { useUrlState } from "@malloyyo/dashboard";
 import { C, PageShell, FilterBar, FriendlyError, Tile, Switch, HowTo, selectedSize, fmt, fmt1, fmtDay, per1000, plural, selectedZip, vsAverage, capital } from "./shared/ui.jsx";
 import { useRows, Chart, SizedChart, chartConfig, changeWords } from "./shared/charts.jsx";
 import { AreaMap, Legend } from "./shared/map.jsx";
+import { useBudget } from "./shared/budget.jsx";
 import { ProblemHover, mostlyText, topType } from "./shared/problems.jsx";
 import { RankedList, usePick } from "./shared/ranked.jsx";
 import { SelectionPanel } from "./shared/selection.jsx";
@@ -54,8 +55,11 @@ const dotSpec = {
   ],
 };
 
-export default function Dashboard({ givens }) {
-  const zip = selectedZip(givens);
+export default function Dashboard({ givens: rawGivens }) {
+  // "Max rent": queries follow the ZIP codes within the budget (shared/budget.jsx).
+  const budget = useBudget(rawGivens);
+  const givens = budget.givens;
+  const zip = selectedZip(rawGivens);
   const [years, setYears] = useUrlState("years", "3");
   const recent = years === "3";
   const byYear = useRows("housing", givens);
@@ -109,11 +113,11 @@ export default function Dashboard({ givens }) {
   const top = ranked[0];
   const mine = zip ? mapRows.find((r) => r.id === zip) : null;
 
-  const filtersBar = <FilterBar givens={givens} size years />;
+  const filtersBar = <FilterBar givens={rawGivens} size years rent />;
 
   return (
     <PageShell current="housing" filtersBar={filtersBar}
-               panel={<SelectionPanel givens={givens} />}>
+               panel={<SelectionPanel givens={rawGivens} budgetLine={budget.line} />}>
       <header>
         <h1>Housing problems at rentals</h1>
         <p className="rh-lead">See how housing problems change, what they are, and where they happen.</p>
@@ -169,7 +173,7 @@ export default function Dashboard({ givens }) {
             : "Loading…"}
         </p>
         <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 560px) minmax(240px, 1fr)", gap: 24, alignItems: "start" }}>
-          <AreaMap rows={mapRows} light={kLight} dark={kDark} picked={zip ? [zip] : []} height={640} opacity={0.65} pick={pick} focus={focus} onPick={setPick}
+          <AreaMap dimShapes={zip ? budget.none : budget.outShapes} rows={mapRows} light={kLight} dark={kDark} picked={zip ? [zip] : []} height={640} opacity={0.65} pick={pick} focus={focus} onPick={setPick}
                    ariaLabel={`Map of Seattle ZIP codes shaded by ${kWord}s per 1,000 rental homes`}
                    hover={(r) => r.value != null
                      ? <><b>{r.id}</b><br /><span style={{ color: kColor, fontWeight: 600 }}>{fmt1(r.value)} {kWord}s per 1,000 homes</span>

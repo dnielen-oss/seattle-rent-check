@@ -3,6 +3,7 @@ import { useUrlState } from "@malloyyo/dashboard";
 import { C, PageShell, FilterBar, Switch, FriendlyError, Tile, HowTo, fmt, rounded, fmtMonth, selectedZip, average, vsAverage, capital, plural } from "./shared/ui.jsx";
 import { useRows, SizedChart, PlotlyBox, chartConfig, trendWords } from "./shared/charts.jsx";
 import { AreaMap, fifths, stepScale, StepLegend } from "./shared/map.jsx";
+import { useBudget } from "./shared/budget.jsx";
 import { RankedList, usePick } from "./shared/ranked.jsx";
 import { SelectionPanel } from "./shared/selection.jsx";
 
@@ -51,8 +52,11 @@ const gridSpec = (width) => ({
   ],
 });
 
-export default function Dashboard({ givens }) {
-  const zip = selectedZip(givens);
+export default function Dashboard({ givens: rawGivens }) {
+  // "Max rent": queries follow the ZIP codes within the budget (shared/budget.jsx).
+  const budget = useBudget(rawGivens);
+  const givens = budget.givens;
+  const zip = selectedZip(rawGivens);
   const [kind, setKind] = useUrlState("crime", "violent");
   const [pick, setPick] = usePick();        // area clicked in the list next to the map
   const [focus, setFocus] = useState(null); // area hovered in that list
@@ -132,11 +136,11 @@ export default function Dashboard({ givens }) {
       tiling: { packing: "squarify", pad: 2 }, pathbar: { visible: false }, textfont: { size: 13 }, insidetextfont: { color: "#fff" } }];
   }, [kinds.rows]);
 
-  const filtersBar = <FilterBar givens={givens} />;
+  const filtersBar = <FilterBar givens={rawGivens} rent />;
 
   return (
     <PageShell current="crime" filtersBar={filtersBar}
-               panel={<SelectionPanel givens={givens} />}>
+               panel={<SelectionPanel givens={rawGivens} budgetLine={budget.line} />}>
       <header>
         <h1>Crime in Seattle</h1>
         <p className="rh-lead">See if crime is going up, where it happens, and what kinds are reported.</p>
@@ -183,7 +187,7 @@ export default function Dashboard({ givens }) {
             : "Loading…"}
         </p>
         <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 560px) minmax(260px, 1fr)", gap: 24, alignItems: "start" }}>
-          <AreaMap rows={stepRows} zmax={4} colorscale={stepScale(C.crimeSteps)}
+          <AreaMap dimShapes={zip ? budget.none : budget.outShapes} rows={stepRows} zmax={4} colorscale={stepScale(C.crimeSteps)}
                    picked={picked} height={640} opacity={0.75} pick={pick} focus={focus} onPick={setPick} ariaLabel={`Map of Seattle's police areas shaded by ${kind} crime per year`}
                    hover={(r) => <><b>{r.name}</b><br />
                      <span style={{ color: C.violent, fontWeight: 600 }}>{fmt(r.violent)} violent</span> and{" "}

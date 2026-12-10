@@ -160,12 +160,14 @@ export function gradient(light, dark) {
 // outline, the map zooms to it and pins its details); "" = all of Seattle. See shared/ranked.jsx.
 // onPick(id): clicking an area on the map picks it (clicking the picked one again clears it). Its details
 // show in the "Your selection" panel under the filter bar (shared/selection.jsx).
-export function AreaMap({ rows, light, dark, zmax, zmin = 0, colorscale, picked = [], hover, height = 640, width = 560, ariaLabel, opacity = 0.75, focus = null, pick = "", onPick }) {
+// dimShapes: [{ id, shape }] drawn on top in a pale veil (ZIP codes above the "Max rent" budget).
+export function AreaMap({ rows, light, dark, zmax, zmin = 0, colorscale, picked = [], hover, height = 640, width = 560, ariaLabel, opacity = 0.75, focus = null, pick = "", onPick, dimShapes = [] }) {
   const [hov, setHov] = React.useState(null);
   const geo = React.useMemo(() => ({
     type: "FeatureCollection",
-    features: rows.map((r) => ({ type: "Feature", id: r.id, properties: {}, geometry: JSON.parse(r.shape) })),
-  }), [rows]);
+    features: [...rows.map((r) => ({ type: "Feature", id: r.id, properties: {}, geometry: JSON.parse(r.shape) })),
+      ...dimShapes.map((d) => ({ type: "Feature", id: `dim:${d.id}`, properties: {}, geometry: JSON.parse(d.shape) }))],
+  }), [rows, dimShapes]);
   const withValue = rows.filter((r) => r.value != null), noValue = rows.filter((r) => r.value == null);
   const max = zmax || Math.max(1, ...withValue.map((r) => Number(r.value)));
   const pickedSet = new Set(picked);
@@ -178,9 +180,11 @@ export function AreaMap({ rows, light, dark, zmax, zmin = 0, colorscale, picked 
       zmin, zmax: max, colorscale: colorscale || scale(light, dark), marker: { opacity, line: { width: 0.8, color: "#ffffff" } }, hoverinfo: "none" },
     { name: "picked", geojson: geo, locations: [...pickedSet], z: [...pickedSet].map(() => 0),
       colorscale: [[0, "rgba(0,0,0,0)"], [1, "rgba(0,0,0,0)"]], marker: { line: { width: 3.5, color: C.picked } }, hoverinfo: "skip" },
+    ...(dimShapes.length ? [{ name: "dim", geojson: geo, locations: dimShapes.map((d) => `dim:${d.id}`), z: dimShapes.map(() => 0),
+      colorscale: [[0, "rgba(255,255,255,0.62)"], [1, "rgba(255,255,255,0.62)"]], marker: { line: { width: 0 } }, hoverinfo: "skip" }] : []),
     ...(focusOn ? [{ name: "focus", geojson: geo, locations: [focus], z: [0],
       colorscale: [[0, rgba(C.navy, 0.12)], [1, rgba(C.navy, 0.12)]], marker: { line: { width: 3, color: C.navy } }, hoverinfo: "skip" }] : []),
-  ], [geo, rows, light, dark, max, zmin, colorscale, picked.join("|"), pick, focusOn ? focus : ""]);
+  ], [geo, rows, light, dark, max, zmin, colorscale, picked.join("|"), pick, focusOn ? focus : "", dimShapes]);
   const pickRow = pick ? rows.find((r) => r.id === pick) : null;
   const view = React.useMemo(() => (pickRow ? fitBounds(boundsOf(pickRow.shape), width, height, 1.8) : fitBounds(SEATTLE_BOUNDS, width, height)),
     [width, height, pickRow]);
