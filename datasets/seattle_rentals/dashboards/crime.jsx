@@ -2,7 +2,7 @@ import React, { useMemo, useState } from "react";
 import { useUrlState } from "@malloyyo/dashboard";
 import { C, PageShell, FilterBar, Switch, FriendlyError, Tile, HowTo, fmt, rounded, fmtMonth, selectedZip, average, vsAverage, capital, plural } from "./shared/ui.jsx";
 import { useRows, SizedChart, PlotlyBox, chartConfig, trendWords } from "./shared/charts.jsx";
-import { AreaMap, Legend } from "./shared/map.jsx";
+import { AreaMap, fifths, stepScale, StepLegend } from "./shared/map.jsx";
 import { RankedList, usePick } from "./shared/ranked.jsx";
 import { SelectionPanel } from "./shared/selection.jsx";
 
@@ -106,6 +106,9 @@ export default function Dashboard({ givens }) {
   const mapRows = useMemo(() => areas.rows.map((r) => ({ id: r.beat, shape: r.shape, value: Number(r[field]), name: r.area_name,
     violent: Number(r.violent_per_year), property: Number(r.property_per_year) })), [areas.rows, field]);
   const ranked = [...mapRows].sort((a, b) => b.value - a.value);
+  // The map shows five clear steps (the ratings' groups of areas); the list and hovers keep the numbers.
+  const steps = useMemo(() => fifths(mapRows.map((r) => r.value)), [mapRows]);
+  const stepRows = useMemo(() => mapRows.map((r) => ({ ...r, raw: r.value, value: steps.groupOf(r.value) })), [mapRows, steps]);
   const topViolent = [...mapRows].sort((a, b) => b.violent - a.violent)[0];
   const mineTop = picked.length ? [...mapRows].filter((r) => picked.includes(r.id)).sort((a, b) => b.violent - a.violent)[0] : null;
   const zipAvg = picked.length ? average(mapRows.filter((r) => picked.includes(r.id)).map((r) => r.value)) : null;
@@ -180,15 +183,15 @@ export default function Dashboard({ givens }) {
             : "Loading…"}
         </p>
         <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 560px) minmax(260px, 1fr)", gap: 24, alignItems: "start" }}>
-          <AreaMap rows={mapRows} light={C.crimeLight} dark={kind === "violent" ? C.violent : C.propertyText}
-                   picked={picked} height={640} opacity={0.65} pick={pick} focus={focus} onPick={setPick} ariaLabel={`Map of Seattle's police areas shaded by ${kind} crime per year`}
+          <AreaMap rows={stepRows} zmax={4} colorscale={stepScale(C.crimeSteps)}
+                   picked={picked} height={640} opacity={0.75} pick={pick} focus={focus} onPick={setPick} ariaLabel={`Map of Seattle's police areas shaded by ${kind} crime per year`}
                    hover={(r) => <><b>{r.name}</b><br />
                      <span style={{ color: C.violent, fontWeight: 600 }}>{fmt(r.violent)} violent</span> and{" "}
                      <span style={{ color: C.propertyText, fontWeight: 600 }}>{rounded(r.property)} property</span> crimes a year.<br />
-                     {capital(vsAverage(r.value, avg))} for {kind} crime.</>} />
+                     {capital(vsAverage(r.raw, avg))} for {kind} crime.</>} />
           <div>
             <div className="rh-flabel">{capital(kind)} crimes a year</div>
-            <Legend light={C.crimeLight} dark={kind === "violent" ? C.violent : C.propertyText} left="0" right={ranked.length ? rounded(ranked[0].value) : ""} />
+            <StepLegend colors={C.crimeSteps} ranges={steps.ranges} fmt={(n) => fmt(n)} unit="a year" />
             {zip ? <div style={{ marginTop: 12, fontSize: 13 }}><span className="rh-key"><span className="rh-swatch" style={{ border: `2px solid ${C.picked}` }} />Areas around {zip}</span></div> : null}
             <div className="rh-flabel" style={{ marginTop: 20 }}>Most {kind} crime</div>
             <RankedList label={`Areas with the most ${kind} crime`} pick={pick} setPick={setPick} setFocus={setFocus}

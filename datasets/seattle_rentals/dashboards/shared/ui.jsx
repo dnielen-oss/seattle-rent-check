@@ -29,6 +29,8 @@ const PALETTES = {
     violation: "#12735A", complaint: "#6DC4A2", complaintText: "#1A7A5F", housingSoft: "#E5F4EE", violLight: "#CBE8DC",
     rentLight: "#E3F1F7", rentMid: "#6FA8C4", rentDark: "#1F4E6E",
     water: "#D6E6EE", noteText: "#53375A", noteBg: "#F3EDF5", noData: "#DCE4EA", other: "#B5BFC7",
+    crimeSteps: ["#F4ECF5", "#DFC2E1", "#C08FC5", "#9A5BA1", "#6B2E73"],
+    rentSteps: ["#E3F1F7", "#B5D6E6", "#7FB2CD", "#4A86A8", "#1F4E6E"],
   },
   E: {
     // structure
@@ -41,6 +43,8 @@ const PALETTES = {
     violation: "#0E6B78", complaint: "#6CBAC4", complaintText: "#1C7480", housingSoft: "#E4F2F3", violLight: "#C6E3E7",
     rentLight: "#EAE6DB", rentMid: "#8C9A8F", rentDark: "#2F3E46",
     water: "#D7E2DF", noteText: "#5E3448", noteBg: "#F6EDF1", noData: "#E3DED2", other: "#BDB6A6",
+    crimeSteps: ["#F8EEF2", "#E8C3D2", "#CC8CA8", "#A9567B", "#7A2B4D"],
+    rentSteps: ["#EAE6DB", "#CBCFC2", "#A0AEA3", "#6F8279", "#2F3E46"],
   },
 };
 export const C = {
@@ -173,6 +177,10 @@ html, body { background: ${C.bg} !important; color: ${C.text}; margin: 0; }
 .rh-sel.closed .rh-sel-sub { display: inline; margin-left: 8px; }
 .rh-sel.closed .rh-sel-title { display: inline; font-size: 16px; }
 .rh-sel.closed .rh-sel-head { flex: 1 1 auto; }
+.rh-steplegend { display: grid; gap: 3px; margin-top: 8px; font-size: 13px; color: ${C.text}; }
+.rh-step { display: flex; align-items: center; gap: 8px; }
+.rh-step-box { width: 22px; height: 14px; border-radius: 3px; border: 1px solid rgba(0,0,0,.12); flex: none; }
+.rh-step b { font-weight: 600; }
 .rh-ranked { list-style: none; counter-reset: rk; margin: 4px 0 0; padding: 0; font-size: 14px; }
 .rh-ranked li { counter-increment: rk; border-radius: 6px; margin: 0 0 2px; }
 .rh-ranked li > button:first-child { all: unset; box-sizing: border-box; display: grid; grid-template-columns: 22px 1fr; column-gap: 2px; width: 100%;

@@ -211,3 +211,42 @@ export function Legend({ light, dark, left, right, width = 260, background }) {
     </div>
   );
 }
+
+// ── Five clear steps instead of a smooth color ramp ─────────────────────────────────────────
+// The same five equal groups as the ZIP ratings: each value is ranked against all the others
+// (police areas for crime, ZIP codes for rent) and put in one fifth.
+export const STEP_NAMES = ["Much lower", "Lower", "About average", "Higher", "Much higher"];
+export function fifths(values) {
+  const vals = values.map(Number).filter((v) => !Number.isNaN(v));
+  const groupOf = (v) => (vals.length ? Math.min(4, Math.floor((5 * vals.filter((x) => x < Number(v)).length) / vals.length)) : null);
+  const ranges = STEP_NAMES.map(() => null);
+  for (const v of vals) {
+    const g = groupOf(v);
+    ranges[g] = ranges[g] ? [Math.min(ranges[g][0], v), Math.max(ranges[g][1], v)] : [v, v];
+  }
+  return { groupOf, ranges };
+}
+// Plotly colorscale for z = group index 0..4 (zmin 0, zmax 4): one flat color per step.
+export const stepScale = (colors) => colors.map((c, i) => [i / 4, c]);
+// Legend: five labeled boxes, e.g. "Much higher: 180+ a year". fmt formats a number.
+export function StepLegend({ colors, ranges, fmt, unit = "" }) {
+  const label = (i) => {
+    const r = ranges[i];
+    if (!r) return null;
+    const next = ranges.slice(i + 1).find(Boolean);
+    const prev = ranges.slice(0, i).reverse().find(Boolean);
+    if (!prev) return `under ${fmt(next ? next[0] : r[1])}`;
+    if (!next) return `${fmt(r[0])}+`;
+    return `${fmt(r[0])}–${fmt(r[1])}`;
+  };
+  return (
+    <div className="rh-steplegend" role="list">
+      {STEP_NAMES.map((n, i) => (label(i) ? (
+        <div key={n} role="listitem" className="rh-step">
+          <span className="rh-step-box" style={{ background: colors[i] }} />
+          <span><b>{n}:</b> {label(i)}{unit ? ` ${unit}` : ""}</span>
+        </div>
+      ) : null))}
+    </div>
+  );
+}

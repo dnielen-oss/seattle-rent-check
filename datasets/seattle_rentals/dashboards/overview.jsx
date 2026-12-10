@@ -5,7 +5,7 @@ import {
   C, rgba, PageShell, FilterBar, FriendlyError, Tile, Swatch, Switch, HowTo, useGoTo, buildingGivens, buildingHref,
   fmt, fmt1, per1000, rounded, rentIsApprox, rentText, inHundred, fmtDay, fmtMonth, titleAddress, plural, selectedZip, average, vsAverage, capital,
 } from "./shared/ui.jsx";
-import { SafeMap, SEATTLE_BOUNDS, fitBounds, scale, gradient } from "./shared/map.jsx";
+import { SafeMap, SEATTLE_BOUNDS, fitBounds, scale, gradient, fifths, stepScale, StepLegend } from "./shared/map.jsx";
 import { mostlyText, topType, topTypesLine } from "./shared/problems.jsx";
 import { SelectionPanel } from "./shared/selection.jsx";
 import { RankedList, usePick, boundsOf } from "./shared/ranked.jsx";
@@ -87,6 +87,7 @@ function NeighborhoodMap({ givens, zip, zipBeats, beats, water, recent, cityAvg,
   const rentZips = useMemo(() => zipShapes.filter((s) => rentBy.has(s.zip) && !rentIsApprox(rentBy.get(s.zip).median_rent, rentBy.get(s.zip).rent_moe)), [zipShapes, rentBy]);
   const approxZips = useMemo(() => zipShapes.filter((s) => rentBy.has(s.zip) && rentIsApprox(rentBy.get(s.zip).median_rent, rentBy.get(s.zip).rent_moe)), [zipShapes, rentBy]);
   const rentVals = rentZips.map((s) => Number(rentBy.get(s.zip).median_rent));
+  const rentSteps = fifths(rentVals); // five equal groups of ZIP codes by typical rent
   const rMin = rentVals.length ? Math.min(...rentVals) : 0, rMax = rentVals.length ? Math.max(...rentVals) : 1;
   const cField = crimeKind === "violent" ? "violent_per_year" : "property_per_year";
   const hField = housingKind === "violation" ? "violation_count" : "complaint_count";
@@ -94,6 +95,7 @@ function NeighborhoodMap({ givens, zip, zipBeats, beats, water, recent, cityAvg,
   const cellKey = (r) => `${Number(r.lat_cell).toFixed(5)}|${Number(r.lon_cell).toFixed(5)}`;
   const shown = useMemo(() => cells.filter((r) => Number(r[hField]) > 0), [cells, hField]);
   const cMax = beats.reduce((m, r) => Math.max(m, Number(r[cField])), 0);
+  const crimeSteps = useMemo(() => fifths(beats.map((r) => Number(r[cField]))), [beats, cField]); // five equal groups of areas
   const hMax = shown.reduce((m, r) => Math.max(m, Number(r[hField])), 0);
   // Dot size grows with the number of violations (square root, so one big building can't hide the rest).
   const dotSize = (n) => Math.min(18, 4 + 2.6 * Math.sqrt(Number(n)));
@@ -117,18 +119,19 @@ function NeighborhoodMap({ givens, zip, zipBeats, beats, water, recent, cityAvg,
     t.push({ name: "water", geojson: geo, locations: water.map((r) => r.beat), z: water.map(() => 0),
       colorscale: [[0, C.water], [1, C.water]], marker: { opacity: 0.45, line: { width: 0.6, color: "#fff" } }, hoverinfo: "none" });
     if (showCrime) {
-      t.push({ name: "beats", geojson: geo, locations: beats.map((r) => r.beat), z: beats.map((r) => Number(r[cField])),
-        zmin: 0, zmax: Math.max(1, cMax), colorscale: CRIME_SCALE, marker: { opacity: 0.35, line: { width: 1, color: "#ffffff" } }, hoverinfo: "none" });
+      // Five clear steps (the ratings' groups), stronger than before but streets still show through.
+      t.push({ name: "beats", geojson: geo, locations: beats.map((r) => r.beat), z: beats.map((r) => crimeSteps.groupOf(r[cField])),
+        zmin: 0, zmax: 4, colorscale: stepScale(C.crimeSteps), marker: { opacity: 0.58, line: { width: 1, color: "#ffffff" } }, hoverinfo: "none" });
     } else {
       // crime hidden: keep thin area lines so the map still reads as areas
       t.push({ name: "beats", geojson: geo, locations: beats.map((r) => r.beat), z: beats.map(() => 0),
         colorscale: [[0, "rgba(0,0,0,0)"], [1, "rgba(0,0,0,0)"]], marker: { line: { width: 0.6, color: "#9AA5B4" } }, hoverinfo: "none" });
     }
     if (showRent) {
-      t.push({ name: "rent", geojson: geo, locations: rentZips.map((s) => `zip:${s.zip}`), z: rentVals,
-        zmin: rMin, zmax: rMax, colorscale: RENT_SCALE, marker: { opacity: 0.72, line: { width: 1, color: "#ffffff" } }, hoverinfo: "none" });
+      t.push({ name: "rent", geojson: geo, locations: rentZips.map((s) => `zip:${s.zip}`), z: rentVals.map((v) => rentSteps.groupOf(v)),
+        zmin: 0, zmax: 4, colorscale: stepScale(C.rentSteps), marker: { opacity: 0.75, line: { width: 1, color: "#ffffff" } }, hoverinfo: "none" });
       if (approxZips.length) t.push({ name: "rentapprox", geojson: geo, locations: approxZips.map((s) => `zip:${s.zip}`), z: approxZips.map(() => 0),
-        colorscale: [[0, "#D5D9E0"], [1, "#D5D9E0"]], marker: { opacity: 0.8, line: { width: 1, color: "#ffffff" } }, hoverinfo: "none" });
+        colorscale: [[0, C.noData], [1, C.noData]], marker: { opacity: 0.8, line: { width: 1, color: "#ffffff" } }, hoverinfo: "none" });
       if (zip) t.push({ name: "pickedzip", geojson: geo, locations: [`zip:${zip}`], z: [0],
         colorscale: [[0, "rgba(0,0,0,0)"], [1, "rgba(0,0,0,0)"]], marker: { line: { width: 3.5, color: C.picked } }, hoverinfo: "skip" });
     }
@@ -158,7 +161,7 @@ function NeighborhoodMap({ givens, zip, zipBeats, beats, water, recent, cityAvg,
     if (pick) t.push({ name: "pick", geojson: geo, locations: [fid(pick)], z: [0],
       colorscale: [[0, "rgba(230,159,0,0.10)"], [1, "rgba(230,159,0,0.10)"]], marker: { line: { width: 4, color: C.picked } }, hoverinfo: "skip" });
     return t;
-  }, [geo, beats, water, cells, shown, picked, showCrime, showHousing, showRent, rentZips, approxZips, cField, hField, cMax, hMax, housingKind, zip, pick, focus, showDots, showGlow, dots]);
+  }, [geo, beats, water, cells, shown, picked, showCrime, showHousing, showRent, rentZips, approxZips, crimeSteps, cField, hField, cMax, hMax, housingKind, zip, pick, focus, showDots, showGlow, dots]);
 
   // Open on Seattle's city limits; with a ZIP picked, on that ZIP's housing squares.
   const pickShape = useMemo(() => {
@@ -271,19 +274,14 @@ function NeighborhoodMap({ givens, zip, zipBeats, beats, water, recent, cityAvg,
             {showCrime ? (
               <div style={{ marginTop: 10 }}>
                 <Switch label="Crime" value={crimeKind} onChange={setCrimeKind} options={[["violent", "Violent"], ["property", "Property"]]} />
-                <div style={{ height: 12, width: 240, borderRadius: 3, marginTop: 10, background: gradient(C.crimeLight, C.crimeDark), opacity: 0.8 }} />
-                <div style={{ display: "flex", justifyContent: "space-between", width: 240, fontSize: 12, color: C.sub }}>
-                  <span>0</span><span>{rounded(cMax)} {crimeKind} crimes a year</span>
-                </div>
+                <StepLegend colors={C.crimeSteps} ranges={crimeSteps.ranges} fmt={(n) => fmt(n)} unit="a year" />
+                <p className="rh-note" style={{ marginTop: 4 }}>{capital(crimeKind)} crimes a year in each area, compared with most of Seattle.</p>
               </div>
             ) : null}
             {showRent ? (
               <div style={{ marginTop: 10 }}>
-                <div style={{ height: 12, width: 240, borderRadius: 3, background: `linear-gradient(90deg, ${C.rentLight}, ${C.rentMid}, ${C.rentDark})`, opacity: 0.8 }} />
-                <div style={{ display: "flex", justifyContent: "space-between", width: 240, fontSize: 12, color: C.sub }}>
-                  <span>${fmt(rMin)}</span><span>${fmt(rMax)} a month</span>
-                </div>
-                {approxZips.length ? <div style={{ marginTop: 6 }}><Swatch color="#D5D9E0" label="Approximate rent (wide margin)" /></div> : null}
+                <StepLegend colors={C.rentSteps} ranges={rentSteps.ranges} fmt={(n) => `$${fmt(n)}`} unit="a month" />
+                {approxZips.length ? <div style={{ marginTop: 6 }}><Swatch color={C.noData} label="Approximate rent (wide margin)" /></div> : null}
                 <p className="rh-note" style={{ marginTop: 6 }}>Rent is known per ZIP code, not per property.</p>
               </div>
             ) : null}

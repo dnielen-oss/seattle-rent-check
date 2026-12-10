@@ -2,7 +2,7 @@ import React, { useMemo, useState } from "react";
 import { useUrlState } from "@malloyyo/dashboard";
 import { C, PageShell, FilterBar, Switch, FriendlyError, Tile, HowTo, fmt, fmt1, rounded, selectedZip, rentIsApprox, rentText } from "./shared/ui.jsx";
 import { useRows, Chart, chartConfig } from "./shared/charts.jsx";
-import { AreaMap, Legend } from "./shared/map.jsx";
+import { AreaMap, Legend, fifths, stepScale, StepLegend } from "./shared/map.jsx";
 import { RankedList, usePick } from "./shared/ranked.jsx";
 import { SelectionPanel } from "./shared/selection.jsx";
 import { mostlyText } from "./shared/problems.jsx";
@@ -106,6 +106,7 @@ export default function Dashboard({ givens }) {
   // Rent colors: straight steps from the lowest to the highest rent on the map (as on the main page).
   const allRents = mapRows.filter((r) => r.rent != null && !r.approx).map((r) => r.rent);
   const rentLo = allRents.length ? Math.min(...allRents) : 0, rentHi = allRents.length ? Math.max(...allRents) : 1;
+  const rentSteps = fifths(allRents); // five equal groups of ZIP codes, as on the main map
   const byRent = mapRows.filter((r) => r.rent != null && !r.approx && r.homes >= 500).sort((a, b) => b.rent - a.rent);
   const rank = zip ? zr.findIndex((r) => r.zip === zip) + 1 : 0;
   const mine = zip ? stats.get(zip) : null;
@@ -171,9 +172,9 @@ export default function Dashboard({ givens }) {
             : "Loading…"}
         </p>
         <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 560px) minmax(240px, 1fr)", gap: 24, alignItems: "start" }}>
-          <AreaMap rows={mapRows} light={layer === "rent" ? C.rentLight : C.rentalLight} dark={layer === "rent" ? C.rentDark : C.rentalDark}
-                   picked={zip ? [zip] : []} height={640} opacity={layer === "rent" ? 0.72 : 0.65} pick={pick} focus={focus} onPick={setPick}
-                   zmin={layer === "rent" ? rentLo : 0} colorscale={layer === "rent" ? RENT_SCALE : undefined}
+          <AreaMap rows={layer === "rent" ? mapRows.map((r) => ({ ...r, value: r.value == null ? null : rentSteps.groupOf(r.value) })) : mapRows} light={layer === "rent" ? C.rentLight : C.rentalLight} dark={layer === "rent" ? C.rentDark : C.rentalDark}
+                   picked={zip ? [zip] : []} height={640} opacity={layer === "rent" ? 0.75 : 0.65} pick={pick} focus={focus} onPick={setPick}
+                   zmin={0} zmax={layer === "rent" ? 4 : undefined} colorscale={layer === "rent" ? stepScale(C.rentSteps) : undefined}
                    ariaLabel={layer === "rent" ? "Map of Seattle ZIP codes shaded by typical rent" : "Map of Seattle ZIP codes shaded by number of rental homes"}
                    hover={(r) => <><b>{r.id}</b><br />
                      {r.rent != null ? <>Typical rent: <b>{rentText(r.rent, r.moe)}</b> a month{r.moe && !r.approx ? ` (± $${fmt(r.moe)})` : ""}<br /></> : null}
@@ -182,7 +183,7 @@ export default function Dashboard({ givens }) {
           <div>
             <div className="rh-flabel">{layer === "rent" ? "Typical rent a month" : "Rental homes"}</div>
             {layer === "rent"
-              ? <Legend background={`linear-gradient(90deg, ${RENT_SCALE.map((c) => c[1]).join(", ")})`} left={allRents.length ? `$${fmt(rentLo)}` : ""} right={allRents.length ? `$${fmt(rentHi)}` : ""} />
+              ? <StepLegend colors={C.rentSteps} ranges={rentSteps.ranges} fmt={(n) => `$${fmt(n)}`} unit="a month" />
               : <Legend light={C.rentalLight} dark={C.rentalDark} left="Fewer" right={zr[0] ? rounded(zr[0].homes) : ""} />}
             {zip ? <div style={{ marginTop: 12, fontSize: 13 }}><span className="rh-key"><span className="rh-swatch" style={{ border: `2px solid ${C.picked}` }} />{zip}</span></div> : null}
             <div className="rh-flabel" style={{ marginTop: 20 }}>{layer === "rent" ? "Highest typical rent" : "Most rental homes"}</div>

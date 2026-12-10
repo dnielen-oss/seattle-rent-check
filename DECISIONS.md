@@ -852,3 +852,30 @@ Zillow is copied or stored.
 - **Size:** text size is unchanged (16 px steps). The main page box went from 175 px to 118 px tall,
   the Explore boxes are 83 px, and steps fit on one line at 1440 and 1024 px. Under 900 px the steps
   stack and wrap.
+
+## 39. Map shading in five clear steps (crime and rent)
+
+The smooth 0–310 crime ramp made most areas look like the same purple, because a few busy downtown
+areas set the top of the scale. Every crime map (main page and Crime page, violent and property) and
+both rent maps (main page and Rentals) now use five clear steps instead.
+
+- **Groups:** the same five equal groups as the ratings (Much lower / Lower / About average / Higher /
+  Much higher than most of Seattle), by rank. For crime the groups are the 51 land police areas,
+  ranked by crimes a year. For rent they are the ZIP codes with a precise rent (approximate ones stay
+  gray).
+- **Colors:** five shades per family, from very light to deep, each step clearly darker than the last
+  (also readable by lightness alone, for colorblind readers).
+  - Crime (plum): #F4ECF5, #DFC2E1, #C08FC5, #9A5BA1, #6B2E73.
+  - Rent (blue): #E3F1F7, #B5D6E6, #7FB2CD, #4A86A8, #1F4E6E.
+- **Opacity:** stronger, so the steps stand apart while streets and labels still show through. Main
+  map crime went from 35% to 58%; Crime page 75%; rent 75%. The green violation dots keep their white
+  outline and stand out on the darkest plum.
+- **Legend:** five labeled boxes with the group and its range instead of a gradient bar.
+  - Violent crime: "Much lower: under 60 a year", 60–85, 86–101, 102–141, "Much higher: 156+ a year".
+  - Property crime: under 484 … 977+ a year.
+  - Rent: under $1,821 … $2,252+ a month.
+- **Checked** in DuckDB: violent crime groups of 11/10/10/10/10 areas with ranges 37–59, 60–85,
+  86–101, 102–141 and 156–308, the same as the legend.
+- **A light area downtown is correct.** Central Business District & Denny Triangle is small, with
+  60–85 violent crimes a year, so it is "Lower" per area. The panel's per-resident rating for 98101
+  stays "Much higher" (#28, #30).
