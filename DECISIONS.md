@@ -842,3 +842,13 @@ Zillow is copied or stored.
   one by one. The bot check was not bypassed.
 
 **Checked:** numbers above in DuckDB and on the pages; no console errors; no banned words outside About.
+
+## 38. A compact "How to use this page" box
+
+- **Look:** it uses the filter bar's ice blue (#E6F2F7) with a thin #BFD8E3 border and a navy left
+  edge, so it reads as its own box rather than part of the filter bar.
+- **Spacing:** less padding (10 px), a smaller gap under the heading, and steps packed side by side
+  instead of spread across the full width. Complaint and Violation sit on one row just under the steps.
+- **Size:** text size is unchanged (16 px steps). The main page box went from 175 px to 118 px tall,
+  the Explore boxes are 83 px, and steps fit on one line at 1440 and 1024 px. Under 900 px the steps
+  stack and wrap.

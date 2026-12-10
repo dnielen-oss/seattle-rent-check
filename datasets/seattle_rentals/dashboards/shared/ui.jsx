@@ -92,18 +92,20 @@ html, body { background: ${C.bg} !important; color: ${C.text}; margin: 0; }
   border: 1px solid ${C.navy}; color: ${C.navy}; background: #fff; font-size: 15px; font-weight: 700; }
 .rh-clear:hover { background: ${C.navy}; color: #fff; }
 .rh-clear:focus-visible { outline: 2px solid ${C.accent}; outline-offset: 2px; }
-.rh-howto { background: ${C.card}; border: 1px solid ${C.border}; border-left: 6px solid ${C.navy}; border-radius: 12px; padding: 16px 24px 16px; }
-.rh-howto h2 { margin: 0 0 12px; font-size: 20px; color: ${C.navy}; }
+/* "How to use this page": the filter bar's ice blue, a thin border so it reads as its own box, compact. */
+.rh-howto { background: ${C.chrome}; border: 1px solid ${C.chromeLine}; border-left: 5px solid ${C.navy}; border-radius: 10px; padding: 10px 18px 10px; }
+.rh-howto h2 { margin: 0 0 6px; font-size: 18px; color: ${C.navy}; }
 /* 3 equal columns; circle and text top-aligned, each step one line at laptop width */
-.rh-howto .rh-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
-.rh-howto .rh-steps li { font-size: 16px; font-weight: 600; align-items: flex-start; line-height: 1.35; min-width: 0; }
-.rh-howto .rh-steps li a { padding-top: 7px; }
+.rh-howto .rh-steps { display: flex; flex-wrap: wrap; gap: 6px 34px; }
+.rh-howto .rh-steps li { font-size: 16px; font-weight: 600; align-items: flex-start; line-height: 1.35; min-width: 0; gap: 9px; }
+.rh-howto .rh-steps li a { padding-top: 3px; }
 .rh-howto .rh-steps a { color: ${C.navy}; text-decoration: none; border-bottom: 1px dashed ${C.inputBorder}; }
 .rh-howto .rh-steps a:hover, .rh-howto .rh-steps a:focus-visible { border-bottom-style: solid; outline: none; }
 .rh-tile .l2 { margin-top: 6px; font-size: 12.5px; color: ${C.sub}; line-height: 1.35; }
-.rh-howto .rh-steps li::before { width: 34px; height: 34px; font-size: 17px; background: ${C.navy}; }
+.rh-howto .rh-steps li::before { width: 28px; height: 28px; font-size: 15px; background: ${C.navy}; }
 .rh-hint { margin: 0; font-size: 13px; color: ${C.sub}; background: ${C.chrome}; border-radius: 6px; padding: 6px 10px; line-height: 1.4; }
-.rh-howto .rh-words { border-top-color: ${C.line}; font-size: 14px; }
+.rh-howto .rh-words { display: flex; flex-wrap: wrap; gap: 2px 34px; margin-top: 8px; padding-top: 6px; border-top-color: ${C.chromeLine}; font-size: 14px; }
+.rh-howto .rh-words b { display: inline; margin-right: 6px; font-size: 14px; }
 .rh-search { position: relative; width: 250px; max-width: 100%; }
 .rh-search input { width: 100%; box-sizing: border-box; min-height: 42px; font: inherit; font-size: 16px; padding: 6px 12px; border: 1px solid ${C.inputBorder}; border-radius: 8px; color: ${C.text}; background: #fff; }
 .rh-search input::placeholder { color: ${C.faint}; }
@@ -232,7 +234,7 @@ a.rh-ext { color: ${C.navy}; }
   .rh-ratings { grid-template-columns: 1fr; }
   .rh-sel-inner { flex-wrap: wrap; gap: 10px 18px; }
   .rh-sel-head { flex-basis: 100%; }
-  .rh-howto .rh-steps { grid-template-columns: 1fr; gap: 10px; }
+  .rh-howto .rh-steps { flex-direction: column; gap: 6px; }
   .rh-tiles4 { grid-template-columns: 1fr 1fr; }
 }
 `;
