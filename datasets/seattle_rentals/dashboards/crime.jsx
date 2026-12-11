@@ -242,6 +242,7 @@ export default function Dashboard({ givens: rawGivens }) {
       <section className="rh-card rh-about">
         <h3>About this data</h3>
         <ul>
+          <li>Supermarket distance is the straight-line distance to the nearest supermarket on OpenStreetMap (shop=supermarket, stores just outside the city included), so the walk or drive is longer. For a ZIP code it is the middle value across its rental properties, shown for ZIP codes with 10 or more. Map data © OpenStreetMap contributors.</li>
           <li><b>Areas are police beats named by their main neighborhood.</b> The police count crime in 51 land beats. Each is named after the neighborhood(s) it covers most, from the city's Neighborhood Map Atlas. For a ZIP code, "around" means every beat holding at least 5% of its rentals (or 10 rentals, if that is fewer).</li>
           <li>These are crimes reported to the Seattle Police Department{dates ? `, ${fmtMonth(dates.crime_first_month)} – ${fmtMonth(dates.crime_last_month)}` : ""}. Not every crime is reported.</li>
           <li>"Violent" and "property" follow the police department's categories. Simple assault, threats, drugs and fraud are "other".</li>

@@ -75,9 +75,6 @@ function NeighborhoodMap({ givens, zip, zipBeats, beats, water, recent, cityAvg,
   const schoolsQ = useQuery({ query: "school_dots" });
   const schools = schoolsQ.rows || [];
   const bySchool = useMemo(() => new Map(schools.map((r, k) => [`school:${k}`, r])), [schools]);
-  const showGroceries = String(places).split(",").includes("groceries");
-  const groceriesQ = useQuery({ query: "grocery_dots" });
-  const groceries = groceriesQ.rows || [];
   const goTo = useGoTo();
   // One dot per property with a violation (dots_*: 477 / 1,986 rows); complaints are a glow from the
   // 250 m block counts (heat_cells_*), because 3,593 / 6,705 properties had one (DECISIONS.md #34).
@@ -166,13 +163,6 @@ function NeighborhoodMap({ givens, zip, zipBeats, beats, water, recent, cityAvg,
         customdata: dots.map((r) => `dot:${r.building}`),
         marker: { size: dots.map((r) => dotSize(r.violations)), color: C.violation, opacity: 0.9 } });
     }
-    if (showGroceries && groceries.length) {
-      // Grocery stores: brown dots with a white ring (drawn under the schools).
-      const lat = groceries.map((r) => Number(r.lat)), lon = groceries.map((r) => Number(r.lon));
-      t.push({ type: "scattermap", name: "grocery-outline", lat, lon, mode: "markers", hoverinfo: "skip", marker: { size: 11, color: "#ffffff", opacity: 0.95 } });
-      t.push({ type: "scattermap", name: "groceries", lat, lon, mode: "markers", hoverinfo: "none",
-        customdata: groceries.map((r, k) => `grocery:${k}`), marker: { size: 7, color: C.grocery, opacity: 0.95 } });
-    }
     if (showSchools && schools.length) {
       // Schools: small charcoal dots with a white ring, on top of the shading and housing dots.
       const lat = schools.map((r) => Number(r.lat)), lon = schools.map((r) => Number(r.lon));
@@ -187,7 +177,7 @@ function NeighborhoodMap({ givens, zip, zipBeats, beats, water, recent, cityAvg,
     if (pick) t.push({ name: "pick", geojson: geo, locations: [fid(pick)], z: [0],
       colorscale: [[0, "rgba(230,159,0,0.10)"], [1, "rgba(230,159,0,0.10)"]], marker: { line: { width: 4, color: C.picked } }, hoverinfo: "skip" });
     return t;
-  }, [geo, beats, water, cells, shown, picked, showCrime, showHousing, showRent, rentZips, approxZips, crimeSteps, cField, hField, cMax, hMax, housingKind, zip, pick, focus, showDots, showGlow, dots, outZips, showSchools, schools, showGroceries, groceries]);
+  }, [geo, beats, water, cells, shown, picked, showCrime, showHousing, showRent, rentZips, approxZips, crimeSteps, cField, hField, cMax, hMax, housingKind, zip, pick, focus, showDots, showGlow, dots, outZips, showSchools, schools]);
 
   // Open on Seattle's city limits; with a ZIP picked, on that ZIP's housing squares.
   const pickShape = useMemo(() => {
@@ -227,10 +217,6 @@ function NeighborhoodMap({ givens, zip, zipBeats, beats, water, recent, cityAvg,
   const cardFor = (id) => {
     if (!id) return null;
     if (String(id).startsWith("zip:")) return zipCard(String(id).slice(4));
-    if (String(id).startsWith("grocery:")) {
-      const g = groceries[Number(String(id).slice(8))];
-      return g ? <><b>Grocery store</b>{g.zip ? <span style={{ color: C.sub }}> · {g.zip}</span> : null}<br /><span style={{ color: C.sub }}>Has a grocery food permit.</span></> : null;
-    }
     if (String(id).startsWith("school:")) {
       const s = bySchool.get(id);
       if (!s) return null;
@@ -324,11 +310,10 @@ function NeighborhoodMap({ givens, zip, zipBeats, beats, water, recent, cityAvg,
           </div>
           <div>
             <div className="rh-flabel">Also show</div>
-            <Toggles label="Also show" value={places} onChange={setPlaces} options={[["schools", "Schools"], ["groceries", "Grocery stores"]]} />
-            {showSchools || showGroceries ? (
+            <Toggles label="Also show" value={places} onChange={setPlaces} options={[["schools", "Schools"]]} />
+            {showSchools ? (
               <div style={{ marginTop: 8, display: "flex", gap: 14, flexWrap: "wrap" }}>
                 {showSchools ? <Swatch color={C.school} label="School (public or private)" /> : null}
-                {showGroceries ? <Swatch color={C.grocery} label="Grocery store" /> : null}
               </div>
             ) : null}
           </div>
@@ -442,7 +427,7 @@ function About({ dates }) {
         <li><b>Per 1,000 homes</b> divides by the number of rental units, so big and small areas compare fairly.</li>
         <li><b>Most common</b> on the violation cards follows the filters (ZIP code, building size, years). Shares are of all violations, including ones without a clear type.</li>
         <li><b>The map's dots</b> are rental properties with at least one violation in the period, one dot each; bigger dots had more violations. They follow the ZIP code, building size and years filters. Complaints are shown as a glow instead: too many properties had one for a dot each. The glow is built from complaints counted in blocks about 250 m (800 ft) wide.</li>
-        <li><b>Also show: Grocery stores</b> adds a dot for each store with a grocery food permit from Public Health – Seattle &amp; King County (King County's map data), one per location, inside the city. It may include small markets and convenience stores, and it misses a supermarket whose permit is filed under a café or deli type.</li>
+        <li>Supermarket distance is the straight-line distance to the nearest supermarket on OpenStreetMap (shop=supermarket, stores just outside the city included), so the walk or drive is longer. For a ZIP code it is the middle value across its rental properties, shown for ZIP codes with 10 or more. Map data © OpenStreetMap contributors.</li>
         <li><b>Also show: Schools</b> adds a dot for each school. Schools are from the City of Seattle's map data: Seattle Public Schools buildings in use, public charter schools (counted as public) and private schools. Counts and locations only, with no names or ratings. A school counts for the ZIP code it sits in.</li>
         <li><b>Color areas by</b> shades the police areas by crime, or the ZIP codes by typical rent. "Plain map" shows only the streets.</li>
         <li><b>Building size</b>: houses have 1 rental home, small buildings 2–19, large buildings 20 or more. All registered rentals are homes.</li>

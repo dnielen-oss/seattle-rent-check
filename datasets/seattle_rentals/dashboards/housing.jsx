@@ -201,6 +201,7 @@ export default function Dashboard({ givens: rawGivens }) {
       <section className="rh-card rh-about">
         <h3>About this data</h3>
         <ul>
+          <li>Supermarket distance is the straight-line distance to the nearest supermarket on OpenStreetMap (shop=supermarket, stores just outside the city included), so the walk or drive is longer. For a ZIP code it is the middle value across its rental properties, shown for ZIP codes with 10 or more. Map data © OpenStreetMap contributors.</li>
           <li>Counts are complaints and violations at registered rental properties, matched by address or the same map point. Each record counts once.</li>
           <li><b>The trend starts in 2018.</b> The city only began recording landlord-tenant complaints in 2016–2017, so earlier complaints aren't comparable. {dates ? `${new Date(dates.built_on).getUTCFullYear()} runs through ${fmtDay(dates.housing_newest_record)}.` : ""} Older years only include properties that are rentals today.</li>
           <li><b>Still open</b> means the city hasn't marked the violation done (any status other than Completed, Compliance Achieved, Closed or Withdrawn). Some open records are many years old.</li>

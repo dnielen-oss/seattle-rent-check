@@ -984,3 +984,49 @@ Seattle Public Schools' own `SPSSchools2024` layer covers only SPS, so the city 
 
 **Check:** 98103 has 12 grocery stores in DuckDB, the same as the page. The map has 283 grocery dots.
 With Max rent $2,000, the map still dims the 14 over-budget ZIP codes under the dots.
+
+## 46. Supermarkets: distance from OpenStreetMap, not county grocery counts (replaces #45)
+
+**Coverage check (2026-12-10).** Well-known chains, stores inside the city:
+
+| Chain | OpenStreetMap | County "Grocery Store" permits | Other county permit types at the same chain |
+|---|---|---|---|
+| Safeway | 16 | 11 | Seating 0-12, Meat/Sea Food |
+| QFC | 13 | 7 | Seating 0-12, Meat/Sea Food, Bakery |
+| PCC | 10 | 3 | Meat/Sea Food, Seating 0-12 |
+| Whole Foods | 4 | 3 | Seating 0-12, Meat/Sea Food |
+| Trader Joe's | 6 | 6 | – |
+| Metropolitan Market | 5 | 4 | Seating 0-12, Meat/Sea Food |
+| Grocery Outlet | 3 | 3 | – |
+| H Mart | 3 | 1 | Seating 13-50 |
+| Fred Meyer | 2 | 3 | Meat/Sea Food, Seating 0-12 |
+| Uwajimaya, Central Co-op, Ballard Market | 1 each | 1 each | Meat/Sea Food, Seating 0-12 |
+| Red Apple | 2 | 1 | Seating 0-12 |
+| Target | 0 (tagged as a department store) | 5 | Seating |
+
+- **County permits:** the grocery type missed about a third of big chain stores (PCC 3 of 10, QFC 7 of 13).
+  Big stores often hold their permit under a deli, seating or meat type instead. Finding them among the
+  other types would mean guessing from business names, mixed in with restaurants and delis.
+- **OpenStreetMap:** 103 supermarkets inside the city, with chain counts that match the real store lists.
+  It misses one Fred Meyer, and Target (tagged as a department store). It also counts some small
+  independent markets tagged as supermarkets.
+- **Decision:** use OpenStreetMap. Attribution "© OpenStreetMap contributors" is in About this data.
+
+**What changed:**
+- Removed the grocery dots, the map's "Grocery stores" button, the grocery counts, `groceries.parquet`
+  and its model source. An old link with `~places=groceries` just shows schools.
+- The distance is worked out in the data build (`build_data.py`), not in the page:
+  - Each property's straight-line distance to the nearest store. Stores just outside the city count, so
+    a property near the city limits isn't penalized.
+  - Each ZIP's middle value across its rental properties.
+- **Property page, What's nearby:** "Nearest supermarket: 0.7 miles." (one decimal).
+- **Your selection (ZIP):** "Typical distance to a supermarket: 0.3 miles." Shown only for ZIP codes with
+  10 or more rental properties: a "typical" value from 1 to 7 properties says little.
+- **About this data, every page:** the distance is a straight-line distance (said once there), so the
+  walk or drive is longer.
+- Schools are unchanged (#44).
+
+**Check:**
+- Property values: half of all properties are within 0.37 miles of a store, and the farthest is 1.56 miles.
+- ZIP values run from 0.15 miles (98121) to 0.87 miles (98106).
+- 3401 Wallingford Ave N: 0.66 in DuckDB, shown as 0.7. 98103: 0.34, shown as 0.3. 98164 hides the line.

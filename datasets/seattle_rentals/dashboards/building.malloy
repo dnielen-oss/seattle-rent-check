@@ -16,6 +16,7 @@ query: building is sel_building -> {
     beat_code is max(beat)
     lat_c is avg(lat)
     lon_c is avg(lon)
+    supermarket_miles is max(supermarket_miles)
     rental_count, unit_count,
     complaint_count, violation_count, complaint_count_3y, violation_count_3y,
     last_complaint is max(last_complaint_date)
@@ -81,7 +82,7 @@ query: building_rent_info is build_info -> {
 // ── "Your selection" panel (shared/selection.jsx); the same queries on every page ─────────────
 // Every ZIP, not filtered by the ZIP filter: the panel ranks the picked ZIP against the others.
 query: panel_zips is zips -> {
-  group_by: zip, neighborhoods
+  group_by: zip, neighborhoods, supermarket_miles, supermarket_properties
 }
 query: panel_crime is zip_crime -> {
   group_by: zip, rental_homes, areas, population, visitor_areas, violent_per_1000, property_per_1000
@@ -104,4 +105,3 @@ query: panel_areas is crime -> {
 
 // Schools per ZIP code (selection panel, property page) and every school (map layer).
 query: nearby_schools is schools -> { group_by: zip; aggregate: school_count, public_count, private_count }
-query: nearby_groceries is groceries -> { group_by: zip; aggregate: grocery_count }

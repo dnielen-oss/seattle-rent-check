@@ -11,7 +11,7 @@ Usage:
 - rents: Census ACS median gross rent (B25064) for every geography.
 - population: Census 2020 blocks for Washington with population (TIGER/Line).
 - schools: public, charter and private school locations (City of Seattle GIS).
-- groceries: grocery store food permits in Seattle (King County GIS, Public Health food facilities).
+- supermarkets: OpenStreetMap supermarkets in and around Seattle (Overpass API), for distances.
 
 Set SOCRATA_APP_TOKEN in the environment to use an app token (optional).
 """
@@ -82,12 +82,13 @@ SCHOOLS = {
     "schools_private.geojson": _SCH + "Private_School/FeatureServer/0/query?where=1%3D1&outFields=NAME,SCHOOL_ZIP&outSR=4326&f=geojson",
 }
 
-# Grocery stores (King County GIS "Food Facilities": food establishment permits from Public Health -
-# Seattle & King County). Kept: permit type "Grocery Store-no seating" in Seattle. Locations only.
-GROCERY = ("https://services.arcgis.com/Ej0PsM5Aw677QF1W/arcgis/rest/services/FOOD_FACILITIES_POINT_863/FeatureServer/0/"
-           "query?where=CITY%3D%27SEATTLE%27+AND+SEAT_CAP+LIKE+%27Grocery%25%27&outFields=SEAT_CAP,RISK,ZIPCODE&outSR=4326&f=geojson")
+# Supermarkets (OpenStreetMap, shop=supermarket, via the Overpass API; (c) OpenStreetMap contributors,
+# ODbL). The box reaches a few miles past the city limits, so a property near the edge can find a
+# store just across the line. Used only for distances; no store is published.
+OVERPASS = "https://overpass-api.de/api/interpreter"
+SUPERMARKETS = '[out:json][timeout:120];nwr["shop"="supermarket"](47.40,-122.50,47.82,-122.15);out center tags;'
 
-wanted = sys.argv[1:] or [*JOBS, "beats", "rents", "population", "schools", "groceries"]
+wanted = sys.argv[1:] or [*JOBS, "beats", "rents", "population", "schools", "supermarkets"]
 for name in wanted:
     t0 = time.time()
     print(f"{name} ...")
@@ -102,15 +103,19 @@ for name in wanted:
             print(f"  {fname}: {len(r.json()['features'])} shapes, {path.stat().st_size/1e6:.1f} MB")
         print()
         continue
-    if name == "groceries":
-        r = requests.get(GROCERY, timeout=120)
+    if name == "supermarkets":
+        for attempt in range(4):  # the public Overpass server is often busy (429/504): wait and retry
+            r = requests.post(OVERPASS, data={"data": SUPERMARKETS}, timeout=240,
+                              headers={"User-Agent": "seattle-rent-check-data-build"})
+            if r.status_code not in (429, 502, 503, 504):
+                break
+            time.sleep(30 * (attempt + 1))
         r.raise_for_status()
-        d = r.json()
-        n = len(d.get("features") or [])
-        if not n or d.get("properties", {}).get("exceededTransferLimit"):
-            raise RuntimeError(f"groceries: {n} features (none, or more than one page)")
-        (OUT / "groceries.geojson").write_bytes(r.content)
-        print(f"  groceries.geojson: {n} grocery permits\n")
+        n = len(r.json().get("elements") or [])
+        if n < 100:
+            raise RuntimeError(f"supermarkets: only {n} found")
+        (OUT / "osm_supermarkets.json").write_bytes(r.content)
+        print(f"  osm_supermarkets.json: {n} supermarkets\n")
         continue
     if name == "schools":
         for fname, url in SCHOOLS.items():

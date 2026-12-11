@@ -3,7 +3,7 @@ import { useQuery } from "@malloyyo/dashboard";
 import { SelectionPanel, zillowUrl, schoolsLine } from "./shared/selection.jsx";
 import {
   C, PageShell, FilterBar, FriendlyError, Tile, useGoTo,
-  fmt, fmtDay, toDate, rentText, titleAddress, plural, inHundred, selectedZip, average, vsAverage, capital,
+  fmt, milesText, fmtDay, toDate, rentText, titleAddress, plural, inHundred, selectedZip, average, vsAverage, capital,
 } from "./shared/ui.jsx";
 
 // Building page (queries in building.malloy). Opened from a building on the main page or the
@@ -127,14 +127,12 @@ export default function Dashboard({ givens }) {
   }
 
   const zipRent = b ? (rentsQ.rows || []).find((r) => r.zip === b.zip_code) : null;
-  // "What's nearby" in the property's ZIP code (schools and grocery stores are added in #44 and #45).
+  // "What's nearby": schools in the property's ZIP code, and the nearest supermarket (worked out in the data build).
   const schoolsQ = useQuery({ query: "nearby_schools" });
-  const groceriesQ = useQuery({ query: "nearby_groceries" });
-  const groceryN = b ? Number(((groceriesQ.rows || []).find((r) => r.zip === b.zip_code) || {}).grocery_count || 0) : 0;
-  const nearby = b && (schoolsQ.rows || []).length && (groceriesQ.rows || []).length
+  const nearby = b
     ? <>
-        <div><b>Schools in {b.zip_code}:</b> {schoolsLine(schoolsQ.rows, b.zip_code)}. <span style={{ color: C.sub }}>Public and private, from the City of Seattle.</span></div>
-        <div><b>Grocery stores in {b.zip_code}:</b> {groceryN ? fmt(groceryN) : "None on the county's list"}. <span style={{ color: C.sub }}>Stores with a grocery food permit; may include small markets.</span></div>
+        {(schoolsQ.rows || []).length ? <div><b>Schools in {b.zip_code}:</b> {schoolsLine(schoolsQ.rows, b.zip_code)}. <span style={{ color: C.sub }}>Public and private, from the City of Seattle.</span></div> : null}
+        {b.supermarket_miles != null ? <div><b>Nearest supermarket:</b> {milesText(b.supermarket_miles)}.</div> : null}
       </>
     : null;
   const rentInfo = rentInfoQ.rows && rentInfoQ.rows[0];
@@ -209,7 +207,7 @@ export default function Dashboard({ givens }) {
               <li>"Nearby" crime is the police department's area (beat) this property is in. The Seattle average is the average of the city's 51 land beats. Crimes are reported crimes, Dec 2023 – Nov 2026.</li>
               <li>"Typical rent" is the median gross rent in this ZIP code from the Census Bureau's American Community Survey{rentInfo ? `, ${rentInfo.rent_years}` : ""} (5-year estimates), including utilities. It covers all renters, so new leases usually cost more. It isn't this property's rent.</li>
               <li>Schools are from the City of Seattle's map data: Seattle Public Schools buildings in use, public charter schools (counted as public) and private schools. Counts and locations only, with no names or ratings. A school counts for the ZIP code it sits in.</li>
-              <li>Grocery stores are places with a grocery food permit from Public Health – Seattle &amp; King County, one per location. The count may include small markets and convenience stores, and it misses a supermarket whose permit is filed under a café or deli type.</li>
+              <li>Supermarket distance is the straight-line distance to the nearest supermarket on OpenStreetMap (shop=supermarket, stores just outside the city included), so the walk or drive is longer. For a ZIP code it is the middle value across its rental properties, shown for ZIP codes with 10 or more. Map data © OpenStreetMap contributors.</li>
               <li>No landlord, owner or tenant names are shown.</li>
             </ul>
             <p className="rh-note">{back}</p>

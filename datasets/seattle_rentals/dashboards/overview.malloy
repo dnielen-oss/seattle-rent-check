@@ -172,7 +172,7 @@ query: zip_problems_all is rentals -> {
 // ── "Your selection" panel (shared/selection.jsx); the same queries on every page ─────────────
 // Every ZIP, not filtered by the ZIP filter: the panel ranks the picked ZIP against the others.
 query: panel_zips is zips -> {
-  group_by: zip, neighborhoods
+  group_by: zip, neighborhoods, supermarket_miles, supermarket_properties
 }
 query: panel_crime is zip_crime -> {
   group_by: zip, rental_homes, areas, population, visitor_areas, violent_per_1000, property_per_1000
@@ -251,5 +251,3 @@ query: budget_shapes is zips -> {
 // Schools per ZIP code (selection panel, property page) and every school (map layer).
 query: nearby_schools is schools -> { group_by: zip; aggregate: school_count, public_count, private_count }
 query: school_dots is schools -> { select: kind, grades, lat, lon, zip }
-query: nearby_groceries is groceries -> { group_by: zip; aggregate: grocery_count }
-query: grocery_dots is groceries -> { select: lat, lon, zip }

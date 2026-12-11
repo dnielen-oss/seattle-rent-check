@@ -195,6 +195,8 @@ source: rentals is rentals_table include {
     last_violation_date
     #" The registration's page on the city's permit portal.
     record_url
+    #" Straight-line miles from this property (all its registrations) to the nearest supermarket (OpenStreetMap, shop=supermarket, stores outside the city included).
+    supermarket_miles
 } extend {
   primary_key: permit_id
   join_one: beat_info is beats with beat
@@ -338,6 +340,10 @@ source: zips is zips_table include {
     shape_geojson
     #" Main neighborhoods: up to 3 Neighborhood Map Atlas names holding the most of the ZIP's rental homes (5%+ each).
     neighborhoods
+    #" Typical straight-line miles to the nearest supermarket: the middle value (median) across the ZIP's rental properties.
+    supermarket_miles
+    #" Rental properties behind supermarket_miles. Pages show the distance only for 10 or more.
+    supermarket_properties
 } extend {
   primary_key: zip
 }
@@ -456,24 +462,4 @@ source: schools is schools_table include {
     public_count is count() { where: kind != 'Private' }
     #" Private schools.
     private_count is count() { where: kind = 'Private' }
-}
-
-// ── groceries ──────────────────────────────────────────────────────────────────────────────
-#" Grocery stores in Seattle: food permits of the type "Grocery Store-no seating" (Public Health -
-#" Seattle & King County, via King County GIS), one per location, inside the city limits. Locations only.
-#(agent) Includes small markets and convenience stores with a grocery permit; a supermarket whose permit is a seating type (in-store cafe) is missed.
-source: groceries is groceries_table include {
-  public:
-    #" Latitude.
-    lat
-    #" Longitude.
-    lon
-    #" 5-digit ZIP code the store is in.
-    zip
-  internal: grocery_id
-} extend {
-  primary_key: grocery_id
-  public measure:
-    #" Number of grocery stores.
-    grocery_count is count()
 }

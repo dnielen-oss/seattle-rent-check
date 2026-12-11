@@ -58,7 +58,6 @@ export const C = {
   rentalLight: "#E6E9EF",
   rentalDark: "#34435C",
   school: "#2B3440",         // schools on the map: charcoal dots (no crime, housing or rent meaning)
-  grocery: "#8A5A35",        // grocery stores on the map: brown dots (not amber, which means picked)
   sizes: ["#D5DBE4", "#AEB8C7", "#8794A8", "#5F6E86", "#34435C"], // building sizes, small -> large
   ...PALETTES[PALETTE],
 };
@@ -528,6 +527,8 @@ export function vsAverage(value, avg) {
   if (r < 1.75) return "about 1.5 times the Seattle average";
   return `about ${Math.round(r)} times the Seattle average`;
 }
+// Supermarket distance, worked out in the data build: "0.4 miles" (one decimal; under 0.1 says so).
+export const milesText = (m) => (m == null ? "–" : Number(m) < 0.05 ? "under 0.1 miles" : `${Number(m).toFixed(1)} miles`);
 export const capital = (t) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : t);
 
 // ── Small pieces ─────────────────────────────────────────────────────────────────────────────

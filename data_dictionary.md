@@ -171,25 +171,20 @@ Names, phones and websites are left out on purpose: counts and locations only, n
 SPS closed, leased and admin sites are left out. Pages: the ZIP line in "Your selection", "What's nearby" on
 the property page, and the "Also show: Schools" dot layer on the main map.
 
-## groceries.parquet: grocery stores in Seattle (283)
+## Supermarket distance (columns on rentals.parquet and zips.parquet)
 
-Source: King County GIS `FOOD_FACILITIES_POINT_863` ("Food Facilities"), the food establishment permits
-of Public Health – Seattle & King County, downloaded by `scripts/03_fetch_raw.py groceries`. Kept: permit
-type (`SEAT_CAP`) "Grocery Store-no seating" with `CITY` = SEATTLE: 335 permits at 315 locations. Then
-one store per location (rounded to 5 decimals, about 1 m) and only points inside the city limits (the
-police area outlines): 283 stores.
+Source: OpenStreetMap, every `shop=supermarket` (nodes, ways and relations; a way's center point) in a box
+a few miles past the city limits (47.40–47.82 N, 122.50–122.15 W), downloaded through the Overpass API by
+`scripts/03_fetch_raw.py supermarkets` into `data/raw/osm_supermarkets.json`. © OpenStreetMap contributors (ODbL).
+223 stores on 2026-12-10, 103 of them inside the city. Stores are used only for the distances; none is published.
 
 | Column | Meaning |
 |---|---|
-| `grocery_id` | Row number (by location). Not a permit number. |
-| `lat`, `lon` | Store point, WGS84, rounded to 5 decimals. |
-| `zip` | The King County ZIP shape the point sits in. |
+| `rentals.supermarket_miles` | Straight-line (great-circle, haversine, Earth radius 3,958.8 mi) miles from the property to the nearest store, rounded to 2 decimals. The property point is the average of all its registrations' points, so every registration of one building has the same value. Empty for 49 properties with no map point. |
+| `zips.supermarket_miles` | The middle value (median) of `supermarket_miles` across the ZIP's rental properties (each property once). |
+| `zips.supermarket_properties` | Properties behind that value. Pages show the ZIP distance only for 10 or more (hides 98164, 98155, 98168, 98134). |
 
-Names, addresses and permit details are left out: locations only.
-**Limits:** "Grocery Store" is the county's permit type, not a store size, so the count includes small
-markets and convenience stores. A supermarket whose permit is a seating type (for an in-store café
-or deli) is not counted. The county's inspection table on data.kingcounty.gov now needs a login, so
-the open GIS copy is used.
+Pages round to one decimal ("0.7 miles"; under 0.05 shows "under 0.1 miles").
 
 ## Building size (model field `rentals.building_size`)
 
