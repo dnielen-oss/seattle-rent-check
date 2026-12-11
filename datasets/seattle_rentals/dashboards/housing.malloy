@@ -9,7 +9,7 @@ source: sel_rentals is rentals extend { where: zip ~ $ZIP, building_size ~ $SIZE
 
 // ── Are housing problems getting better or worse? ───────────────────────────────────────────
 #" Housing problems at Seattle's rental buildings: how they changed over time, what they're about, and which ZIP codes have the most.
-# artifact { title="Housing problems" }
+# artifact { title="Housing Problems" }
 query: housing is sel_rentals -> {
   // From 2018: the city only began recording landlord-tenant complaints in 2016-2017, so earlier
   // years aren't comparable (DECISIONS.md #23).

@@ -15,7 +15,7 @@ source: sel_crime is crime extend { where: zips.zip ~ $ZIP }
 
 // ── At a glance ──────────────────────────────────────────────────────────────────────────
 #" Should I rent here? Housing complaints, confirmed violations and reported crime around Seattle's registered rentals, for all of Seattle or one ZIP code.
-# artifact { title="Where should I rent in Seattle?" }
+# artifact { title="Where to Rent" }
 query: overview is sel_rentals -> {
   aggregate:
     rental_count, building_count, unit_count,

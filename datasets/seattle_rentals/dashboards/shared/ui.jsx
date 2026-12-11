@@ -252,8 +252,8 @@ a.rh-ext { color: ${C.navy}; }
 // ── Pages and navigation ─────────────────────────────────────────────────────────────────────
 // The tabs in the navy header. The building page is opened from a building, not from a tab.
 export const PAGES = [
-  { slug: "overview", label: "Where to rent" },
-  { slug: "housing", label: "Housing problems" },
+  { slug: "overview", label: "Where to Rent" },
+  { slug: "housing", label: "Housing Problems" },
   { slug: "crime", label: "Crime" },
   { slug: "rentals", label: "Rentals" },
 ];

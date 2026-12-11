@@ -8,7 +8,7 @@ import "../givens.malloy"
 source: sel_building is rentals extend { where: building_id ~ $BUILDING }
 
 #" One rental building: its units and registrations, every housing complaint and confirmed violation at its address, and crime in its police beat.
-# artifact { title="Property record" }
+# artifact { title="Property Record" }
 query: building is sel_building -> {
   aggregate:
     building_name is max(building_id)

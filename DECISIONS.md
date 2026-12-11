@@ -900,3 +900,9 @@ $2,000, $2,250, $2,500. "Clear filters" resets it.
   every query and redrew the maps without end.
 - **Checked** in DuckDB: at $2,000, 16 ZIP codes (3 approximate: 98134, 98136, 98178), 12,691 rental
   properties and about 102,000 homes, as on the page.
+
+## 41. Title-case page names
+
+The tabs in the top bar and the browser tab titles use title case and match: "Where to Rent",
+"Housing Problems", "Crime", "Rentals", and "Property Record" for the property page (browser titles
+"Where to Rent · Seattle Rent Check" and so on). Headings and sentences on the pages keep sentence case.
