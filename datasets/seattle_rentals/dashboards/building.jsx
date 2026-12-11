@@ -1,6 +1,6 @@
 import React from "react";
 import { useQuery } from "@malloyyo/dashboard";
-import { SelectionPanel } from "./shared/selection.jsx";
+import { SelectionPanel, zillowUrl } from "./shared/selection.jsx";
 import {
   C, PageShell, FilterBar, FriendlyError, Tile, useGoTo,
   fmt, fmtDay, toDate, rentText, titleAddress, plural, inHundred, selectedZip, average, vsAverage, capital,
@@ -127,6 +127,8 @@ export default function Dashboard({ givens }) {
   }
 
   const zipRent = b ? (rentsQ.rows || []).find((r) => r.zip === b.zip_code) : null;
+  // "What's nearby" in the property's ZIP code (schools and grocery stores are added in #44 and #45).
+  const nearby = null;
   const rentInfo = rentInfoQ.rows && rentInfoQ.rows[0];
   const filtersBar = <FilterBar givens={givens} extra={<div style={{ alignSelf: "center" }}>{back}</div>} />;
 
@@ -136,7 +138,6 @@ export default function Dashboard({ givens }) {
       <header>
         <h1>{found ? titleAddress(b.building_name) : "Property record"}</h1>
         {found ? <p className="rh-lead">{plural(units, "rental home")} · Seattle, WA {b.zip_code}</p> : null}
-        {found && zipRent ? <p className="rh-lead" style={{ marginTop: 6 }}>Typical rent in this ZIP: <b style={{ color: C.navy }}>{rentText(zipRent.median_rent, zipRent.rent_moe)} a month</b>{rentInfo ? ` (Seattle: $${fmt(rentInfo.seattle_median_rent)}), ${rentInfo.rent_years}.` : "."} Rent is known per ZIP code, not per property.</p> : null}
       </header>
       <FriendlyError errors={[bQ.error, recQ.error, regsQ.error]} what="Part of this record" />
       {verdict}
@@ -148,11 +149,21 @@ export default function Dashboard({ givens }) {
                   line={`${fmt(b.violation_count)} since 2003.`} line2={mostly(violations)} />
             <Tile q="Complaints" color={C.complaintText} value={fmt(c3)} unit="in 3 years"
                   line={`${fmt(b.complaint_count)} since 2003.`} line2={mostly(complaints)} />
-            <Tile q="Violent crimes nearby" color={C.violent} value={myBeat ? fmt(myBeat.violent_per_year) : "–"} unit="a year"
-                  line={myBeat ? `${capital(vsAverage(myBeat.violent_per_year, avgV))}.` : "No data."} />
-            <Tile q="Property crimes nearby" color={C.propertyText} value={myBeat ? fmt(myBeat.property_per_year) : "–"} unit="a year"
-                  line={myBeat ? `${capital(vsAverage(myBeat.property_per_year, avgP))}.` : "No data."} />
+            <Tile q={`Typical rent in ${b.zip_code}`} color={C.rentDark}
+                  value={zipRent ? rentText(zipRent.median_rent, zipRent.rent_moe) : "–"} unit="a month"
+                  line={rentInfo ? `Seattle: $${fmt(rentInfo.seattle_median_rent)}. Per ZIP code, not this property.` : "Per ZIP code, not this property."} />
+            <Tile q="Crime nearby" color={C.violent} value={myBeat ? fmt(myBeat.violent_per_year) : "–"} unit="violent a year"
+                  line={myBeat ? `${capital(vsAverage(myBeat.violent_per_year, avgV))}.` : "No data."}
+                  line2={myBeat ? `Plus ${fmt(myBeat.property_per_year)} property crimes a year (${vsAverage(myBeat.property_per_year, avgP)}).` : ""} />
           </div>
+
+          <section className="rh-card" id="nearby">
+            <h3>What's nearby</h3>
+            <div className="rh-nearby">
+              {nearby}
+              <a className="rh-zillow" href={zillowUrl(b.zip_code)} target="_blank" rel="noopener noreferrer">See rentals in {b.zip_code} on Zillow ↗</a>
+            </div>
+          </section>
 
           <RecordsTable title="Violations" color={C.violation} rows={violations} cutoff={cutoff}
             intro="Problems a city inspector found. Gray rows are older than 3 years."

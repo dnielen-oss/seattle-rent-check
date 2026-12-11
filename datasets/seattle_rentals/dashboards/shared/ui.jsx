@@ -173,6 +173,8 @@ html, body { background: ${C.bg} !important; color: ${C.text}; margin: 0; }
 .rh-sel-prompt { grid-column: 1 / -1; font-size: 13px; color: ${C.sub}; max-width: 330px; }
 .rh-sel-probs ol { margin: 2px 0 0; padding-left: 18px; }
 .rh-sel-probs li { margin: 0; }
+.rh-nearby { display: grid; gap: 8px; font-size: 14.5px; }
+.rh-nearby .rh-zillow { font-size: 14.5px; }
 .rh-zillow { display: inline-block; margin-top: 4px; font-size: 13px; font-weight: 600; color: ${C.accent}; }
 .rh-sel-toggle { margin-left: auto; flex: 0 0 auto; background: none; border: 1px solid ${C.chromeLine}; border-radius: 6px; padding: 3px 10px; font-size: 12.5px; color: ${C.navy}; cursor: pointer; }
 .rh-sel.closed .rh-sel-inner { padding: 6px 24px; }

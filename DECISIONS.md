@@ -915,3 +915,24 @@ season grid ("By season and type"). Both follow the ZIP filter. The section's se
 crime's change from last year; violent crime's change is already on the "Violent crime vs. last year"
 card, so it isn't repeated. The main page's `crime_by_month` query is gone; the Crime page uses its
 own `crime_trend`.
+
+## 43. Page order: overview, then the map, then details
+
+**Property page**, top to bottom:
+1. The summary box (what the city found here).
+2. Four key cards: Violations, Complaints, Typical rent in the ZIP (moved out of the header), and
+   Crime nearby (violent crimes a year, with property crimes as a second line; this was two cards).
+3. "What's nearby": schools and grocery stores in the ZIP (#44, #45) and the Zillow link.
+4. The violations table.
+5. The complaints table.
+6. City rental records. The title stays "City rental records" because "registration" is on the
+   banned-word list.
+7. About this record.
+
+**Explore pages**: each now goes cards, then the main map, then details.
+- **Housing:** the ZIP map moved up from last to second, ahead of the trend and the problem types.
+- **Crime:** the area map moved up from third to second, ahead of the trend and the crime types.
+- **Rentals:** the ZIP map moved up from third to second, ahead of the property-size chart and the
+  violations by size.
+- **Steps:** the 3 steps follow the new order ("Check the cards and map." / "Then see the trend
+  below.").

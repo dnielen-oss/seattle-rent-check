@@ -154,8 +154,8 @@ export default function Dashboard({ givens: rawGivens }) {
       </header>
       <HowTo steps={[
         { text: "Pick a ZIP code or address.", target: "filters" },
-        { text: "Check the cards and seasons.", target: "cards" },
-        { text: "Click an area on the map.", target: "areamap" },
+        { text: "Check the cards and map.", target: "cards" },
+        { text: "Then see the trend below.", target: "trend" },
       ]} />
       <FriendlyError errors={[trend.error, cards.error, areas.error, kinds.error]} />
 
@@ -172,27 +172,6 @@ export default function Dashboard({ givens: rawGivens }) {
               value={<span style={{ fontSize: 20, lineHeight: 1.2, display: "block" }}>{(zip ? mineTop : topViolent)?.name || "…"}</span>}
               line={(zip ? mineTop : topViolent) ? `${fmt((zip ? mineTop : topViolent).violent)} violent crimes a year.` : ""} />
       </div>
-
-      <section className="rh-card" id="trend">
-        <h3>Is crime going up?</h3>
-        <p className="rh-answer">
-          {/* Violent crime's change is on the card above; this line adds property crime. */}
-          {p ? <><b style={{ color: C.propertyText }}>Property crime:</b> {p}{/^(up|down)/.test(p) ? " from last year" : ""}{zip ? `, around ${zip}` : ""}.</> : "Loading…"}
-        </p>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(420px, 1fr))", gap: 24 }}>
-          <div style={{ minWidth: 0 }}>
-            <div style={{ fontWeight: 700, color: C.violent, fontSize: 14 }}>Violent crimes each month{zip ? " nearby" : ""}</div>
-            <Chart spec={VIOLENT_LINE} rows={violentRows} />
-          </div>
-          <div style={{ minWidth: 0 }}>
-            <div style={{ fontWeight: 700, color: C.propertyText, fontSize: 14 }}>Property crimes each month{zip ? " nearby" : ""}</div>
-            <Chart spec={PROPERTY_LINE} rows={propertyRows} />
-          </div>
-        </div>
-        <div style={{ fontWeight: 700, fontSize: 14, margin: "18px 0 4px" }}>By season and type</div>
-        <SizedChart rows={grid} make={gridSpec} height={330} />
-        <p className="rh-note">Each box shows the crimes reported in one season (3 months). Darker means more than that crime's average season. Hover for details.</p>
-      </section>
 
       <section className="rh-card" id="areamap">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}>
@@ -223,6 +202,28 @@ export default function Dashboard({ givens: rawGivens }) {
           </div>
         </div>
       </section>
+
+      <section className="rh-card" id="trend">
+        <h3>Is crime going up?</h3>
+        <p className="rh-answer">
+          {/* Violent crime's change is on the card above; this line adds property crime. */}
+          {p ? <><b style={{ color: C.propertyText }}>Property crime:</b> {p}{/^(up|down)/.test(p) ? " from last year" : ""}{zip ? `, around ${zip}` : ""}.</> : "Loading…"}
+        </p>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(420px, 1fr))", gap: 24 }}>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontWeight: 700, color: C.violent, fontSize: 14 }}>Violent crimes each month{zip ? " nearby" : ""}</div>
+            <Chart spec={VIOLENT_LINE} rows={violentRows} />
+          </div>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontWeight: 700, color: C.propertyText, fontSize: 14 }}>Property crimes each month{zip ? " nearby" : ""}</div>
+            <Chart spec={PROPERTY_LINE} rows={propertyRows} />
+          </div>
+        </div>
+        <div style={{ fontWeight: 700, fontSize: 14, margin: "18px 0 4px" }}>By season and type</div>
+        <SizedChart rows={grid} make={gridSpec} height={330} />
+        <p className="rh-note">Each box shows the crimes reported in one season (3 months). Darker means more than that crime's average season. Hover for details.</p>
+      </section>
+
 
       <section className="rh-card" id="types">
         <h3>What kinds of crime are reported?</h3>

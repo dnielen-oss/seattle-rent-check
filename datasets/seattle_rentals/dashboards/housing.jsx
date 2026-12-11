@@ -124,8 +124,8 @@ export default function Dashboard({ givens: rawGivens }) {
       </header>
       <HowTo steps={[
         { text: "Pick a ZIP code or filter.", target: "filters" },
-        { text: "Check the cards and trend.", target: "cards" },
-        { text: "Click a ZIP on the map.", target: "zipmap" },
+        { text: "Check the cards and map.", target: "cards" },
+        { text: "Then see the trend below.", target: "trend" },
       ]} />
       <FriendlyError errors={[byYear.error, types.error, zips.error, shapes.error, openQ.error, zipProblems.error]} />
 
@@ -142,24 +142,6 @@ export default function Dashboard({ givens: rawGivens }) {
         <Tile q="Violations still open" color={C.violation} value={open ? fmt(open.open_violation_count) : "…"}
               line={open ? `Not yet marked done. ${fmt(open.open_3y)} opened in the last 3 years.` : ""} />
       </div>
-
-      <section className="rh-card" id="trend">
-        <h3>Are housing problems getting better or worse?</h3>
-        <p className="rh-answer">
-          {vChange && cChange ? <>{lastYear - 2}–{lastYear} vs. {lastYear - 5}–{lastYear - 3}: <b style={{ color: C.violation }}>violations {vChange}</b>, <b style={{ color: C.complaintText }}>complaints {cChange}</b>.</> : "Loading…"}
-        </p>
-        <SizedChart rows={yr} make={trendSpec} height={290} />
-        <p className="rh-note">Each year since 2018{zip ? `, ${zip}` : ""}.</p>
-      </section>
-
-      <section className="rh-card" id="types">
-        <h3>What problems are most common?</h3>
-        <p className="rh-answer">
-          {gap ? <><b>{gap.problem}</b> is a bigger share of violations than of complaints.</> : "Loading…"}
-        </p>
-        <Chart rows={dots} spec={dotSpec} />
-        <p className="rh-note">Each problem's share of all violations and of all complaints {where}. {when}.</p>
-      </section>
 
       <section className="rh-card" id="zipmap">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "start", gap: 12 }}>
@@ -196,6 +178,25 @@ export default function Dashboard({ givens: rawGivens }) {
           </div>
         </div>
       </section>
+
+      <section className="rh-card" id="trend">
+        <h3>Are housing problems getting better or worse?</h3>
+        <p className="rh-answer">
+          {vChange && cChange ? <>{lastYear - 2}–{lastYear} vs. {lastYear - 5}–{lastYear - 3}: <b style={{ color: C.violation }}>violations {vChange}</b>, <b style={{ color: C.complaintText }}>complaints {cChange}</b>.</> : "Loading…"}
+        </p>
+        <SizedChart rows={yr} make={trendSpec} height={290} />
+        <p className="rh-note">Each year since 2018{zip ? `, ${zip}` : ""}.</p>
+      </section>
+
+      <section className="rh-card" id="types">
+        <h3>What problems are most common?</h3>
+        <p className="rh-answer">
+          {gap ? <><b>{gap.problem}</b> is a bigger share of violations than of complaints.</> : "Loading…"}
+        </p>
+        <Chart rows={dots} spec={dotSpec} />
+        <p className="rh-note">Each problem's share of all violations and of all complaints {where}. {when}.</p>
+      </section>
+
 
       <section className="rh-card rh-about">
         <h3>About this data</h3>

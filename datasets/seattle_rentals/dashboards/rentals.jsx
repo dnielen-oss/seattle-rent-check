@@ -133,8 +133,8 @@ export default function Dashboard({ givens: rawGivens }) {
       </header>
       <HowTo steps={[
         { text: "Pick a ZIP code or size.", target: "filters" },
-        { text: "Check the cards and chart.", target: "cards" },
-        { text: "Click a ZIP on the map.", target: "zipmap" },
+        { text: "Check the cards and map.", target: "cards" },
+        { text: "Then see the chart below.", target: "kinds" },
       ]} />
       <FriendlyError errors={[sizes.error, byZip.error, shapes.error]} />
 
@@ -150,15 +150,6 @@ export default function Dashboard({ givens: rawGivens }) {
         <Tile q="Homes per property" value={totals ? fmt1(Number(totals.unit_count) / Number(totals.building_count)) : "…"} unit="on average"
               line={zip && allHomes ? `Seattle: ${fmt1(allHomes / zr.reduce((a, r) => a + r.buildings, 0))}.` : "Houses count as 1 home."} />
       </div>
-
-      <section className="rh-card" id="kinds">
-        <h3>What kinds of rental properties are there?</h3>
-        <p className="rh-answer">
-          {topB && topH ? <>Most rental properties are <b>{short(topB)}</b>, but most renters live in <b>{short(topH)}</b>.</> : "Loading…"}
-        </p>
-        <Chart rows={shareRows} spec={shareSpec} />
-        <p className="rh-note">Each pair of bars shows one size group: its share of rental properties and its share of rental homes {where}.</p>
-      </section>
 
       <section className="rh-card" id="zipmap">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}>
@@ -200,6 +191,16 @@ export default function Dashboard({ givens: rawGivens }) {
           </div>
         </div>
       </section>
+
+      <section className="rh-card" id="kinds">
+        <h3>What kinds of rental properties are there?</h3>
+        <p className="rh-answer">
+          {topB && topH ? <>Most rental properties are <b>{short(topB)}</b>, but most renters live in <b>{short(topH)}</b>.</> : "Loading…"}
+        </p>
+        <Chart rows={shareRows} spec={shareSpec} />
+        <p className="rh-note">Each pair of bars shows one size group: its share of rental properties and its share of rental homes {where}.</p>
+      </section>
+
 
       <section className="rh-card" id="bysize">
         <h3>How many properties had a violation?</h3>
