@@ -960,3 +960,27 @@ Seattle Public Schools' own `SPSSchools2024` layer covers only SPS, so the city 
 
 **Check:** 98103 has 14 schools in DuckDB (8 public, 6 private), the same as the page. The map has
 187 school dots.
+
+## 45. Grocery stores nearby
+
+**Source:** King County's food establishment permits (Public Health – Seattle & King County).
+- The inspection table on data.kingcounty.gov (f29f-zza5) now answers "You must be logged in".
+- So the open King County GIS copy is used: "Food Facilities" (10,270 permits county-wide, edited fall 2026).
+- It has the county's own permit type. "Grocery Store-no seating" is the grocery type, so no guessing from names.
+- King County GIS also has `groceries_OSM` (OpenStreetMap, 368 points), last edited in 2018, so not used.
+
+**Steps:**
+1. 335 grocery permits with a Seattle mailing address.
+2. One store per location: 315 (some stores hold two permits).
+3. Only stores inside the city limits: 283. The Seattle mailing area reaches into White Center, Tukwila and Burien.
+
+**What shows** (locations only, no names or addresses):
+- **Your selection:** "In 98103: 14 schools (8 public, 6 private) and 12 grocery stores."
+- **Property page, "What's nearby":** "Grocery stores in 98103: 12. Stores with a grocery food permit; may include small markets."
+- **Main map, "Also show":** a Grocery stores button (off by default; `~places=groceries`, or both
+  `schools,groceries`). Dots are brown with a white ring: brown, not amber, because amber means picked.
+- **About** (main page and property page): it may include small markets and convenience stores. It
+  misses a supermarket whose permit is filed under a café or deli type.
+
+**Check:** 98103 has 12 grocery stores in DuckDB, the same as the page. The map has 283 grocery dots.
+With Max rent $2,000, the map still dims the 14 over-budget ZIP codes under the dots.

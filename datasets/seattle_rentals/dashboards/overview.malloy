@@ -251,3 +251,5 @@ query: budget_shapes is zips -> {
 // Schools per ZIP code (selection panel, property page) and every school (map layer).
 query: nearby_schools is schools -> { group_by: zip; aggregate: school_count, public_count, private_count }
 query: school_dots is schools -> { select: kind, grades, lat, lon, zip }
+query: nearby_groceries is groceries -> { group_by: zip; aggregate: grocery_count }
+query: grocery_dots is groceries -> { select: lat, lon, zip }

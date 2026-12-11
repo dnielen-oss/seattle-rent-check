@@ -28,6 +28,12 @@ export function schoolsLine(rowsOf, zip) {
   const pub = Number(r.public_count), pri = Number(r.private_count);
   return `${plural(r.school_count, "school")} (${[pub ? `${fmt(pub)} public` : "", pri ? `${fmt(pri)} private` : ""].filter(Boolean).join(", ")})`;
 }
+// "14 schools (8 public, 6 private) and 12 grocery stores" for a ZIP code.
+export function nearbyLine(schoolRows, groceryRows, zip) {
+  const g = (groceryRows || []).find((x) => x.zip === zip);
+  const n = g ? Number(g.grocery_count) : 0;
+  return `${schoolsLine(schoolRows, zip)} and ${n ? plural(n, "grocery store") : "no grocery stores on the county's list"}`;
+}
 export const zillowUrl = (zip) => `https://www.zillow.com/homes/for_rent/${encodeURIComponent(zip)}_rb/`;
 const rows = (q) => q.rows || [];
 
@@ -54,6 +60,7 @@ export function SelectionPanel({ givens, fallbackZip = null, budgetLine = null }
   const infoQ = useQuery({ query: "panel_info" });
   const areasQ = useQuery({ query: "panel_areas" });
   const schoolsQ = useQuery({ query: "nearby_schools" });
+  const groceriesQ = useQuery({ query: "nearby_groceries" });
   const info = rows(infoQ)[0];
 
   const zip = isZipId(pick) ? pick : !pick ? (selectedZip(givens) || fallbackZip) : null;
@@ -110,7 +117,7 @@ export function SelectionPanel({ givens, fallbackZip = null, budgetLine = null }
             // A plain Zillow search for the ZIP: nothing is copied or stored from it.
             <a className="rh-zillow" href={zillowUrl(zip)} target="_blank" rel="noopener noreferrer">See rentals in {zip} on Zillow ↗</a>
           ) : null}
-          {zip && !area && rows(schoolsQ).length ? <div className="rh-sel-near">In {zip}: {schoolsLine(rows(schoolsQ), zip)}.</div> : null}
+          {zip && !area && rows(schoolsQ).length && rows(groceriesQ).length ? <div className="rh-sel-near">In {zip}: {nearbyLine(rows(schoolsQ), rows(groceriesQ), zip)}.</div> : null}
         </div>
         {!open ? null : area ? (
           <>

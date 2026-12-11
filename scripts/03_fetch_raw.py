@@ -11,6 +11,7 @@ Usage:
 - rents: Census ACS median gross rent (B25064) for every geography.
 - population: Census 2020 blocks for Washington with population (TIGER/Line).
 - schools: public, charter and private school locations (City of Seattle GIS).
+- groceries: grocery store food permits in Seattle (King County GIS, Public Health food facilities).
 
 Set SOCRATA_APP_TOKEN in the environment to use an app token (optional).
 """
@@ -81,7 +82,12 @@ SCHOOLS = {
     "schools_private.geojson": _SCH + "Private_School/FeatureServer/0/query?where=1%3D1&outFields=NAME,SCHOOL_ZIP&outSR=4326&f=geojson",
 }
 
-wanted = sys.argv[1:] or [*JOBS, "beats", "rents", "population", "schools"]
+# Grocery stores (King County GIS "Food Facilities": food establishment permits from Public Health -
+# Seattle & King County). Kept: permit type "Grocery Store-no seating" in Seattle. Locations only.
+GROCERY = ("https://services.arcgis.com/Ej0PsM5Aw677QF1W/arcgis/rest/services/FOOD_FACILITIES_POINT_863/FeatureServer/0/"
+           "query?where=CITY%3D%27SEATTLE%27+AND+SEAT_CAP+LIKE+%27Grocery%25%27&outFields=SEAT_CAP,RISK,ZIPCODE&outSR=4326&f=geojson")
+
+wanted = sys.argv[1:] or [*JOBS, "beats", "rents", "population", "schools", "groceries"]
 for name in wanted:
     t0 = time.time()
     print(f"{name} ...")
@@ -95,6 +101,16 @@ for name in wanted:
             path.write_bytes(r.content)
             print(f"  {fname}: {len(r.json()['features'])} shapes, {path.stat().st_size/1e6:.1f} MB")
         print()
+        continue
+    if name == "groceries":
+        r = requests.get(GROCERY, timeout=120)
+        r.raise_for_status()
+        d = r.json()
+        n = len(d.get("features") or [])
+        if not n or d.get("properties", {}).get("exceededTransferLimit"):
+            raise RuntimeError(f"groceries: {n} features (none, or more than one page)")
+        (OUT / "groceries.geojson").write_bytes(r.content)
+        print(f"  groceries.geojson: {n} grocery permits\n")
         continue
     if name == "schools":
         for fname, url in SCHOOLS.items():

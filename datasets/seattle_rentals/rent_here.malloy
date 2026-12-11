@@ -457,3 +457,23 @@ source: schools is schools_table include {
     #" Private schools.
     private_count is count() { where: kind = 'Private' }
 }
+
+// ── groceries ──────────────────────────────────────────────────────────────────────────────
+#" Grocery stores in Seattle: food permits of the type "Grocery Store-no seating" (Public Health -
+#" Seattle & King County, via King County GIS), one per location, inside the city limits. Locations only.
+#(agent) Includes small markets and convenience stores with a grocery permit; a supermarket whose permit is a seating type (in-store cafe) is missed.
+source: groceries is groceries_table include {
+  public:
+    #" Latitude.
+    lat
+    #" Longitude.
+    lon
+    #" 5-digit ZIP code the store is in.
+    zip
+  internal: grocery_id
+} extend {
+  primary_key: grocery_id
+  public measure:
+    #" Number of grocery stores.
+    grocery_count is count()
+}

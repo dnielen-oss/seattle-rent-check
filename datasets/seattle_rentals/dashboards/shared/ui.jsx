@@ -58,6 +58,7 @@ export const C = {
   rentalLight: "#E6E9EF",
   rentalDark: "#34435C",
   school: "#2B3440",         // schools on the map: charcoal dots (no crime, housing or rent meaning)
+  grocery: "#8A5A35",        // grocery stores on the map: brown dots (not amber, which means picked)
   sizes: ["#D5DBE4", "#AEB8C7", "#8794A8", "#5F6E86", "#34435C"], // building sizes, small -> large
   ...PALETTES[PALETTE],
 };

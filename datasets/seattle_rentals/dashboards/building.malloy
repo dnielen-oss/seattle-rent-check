@@ -104,3 +104,4 @@ query: panel_areas is crime -> {
 
 // Schools per ZIP code (selection panel, property page) and every school (map layer).
 query: nearby_schools is schools -> { group_by: zip; aggregate: school_count, public_count, private_count }
+query: nearby_groceries is groceries -> { group_by: zip; aggregate: grocery_count }

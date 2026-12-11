@@ -171,6 +171,26 @@ Names, phones and websites are left out on purpose: counts and locations only, n
 SPS closed, leased and admin sites are left out. Pages: the ZIP line in "Your selection", "What's nearby" on
 the property page, and the "Also show: Schools" dot layer on the main map.
 
+## groceries.parquet: grocery stores in Seattle (283)
+
+Source: King County GIS `FOOD_FACILITIES_POINT_863` ("Food Facilities"), the food establishment permits
+of Public Health – Seattle & King County, downloaded by `scripts/03_fetch_raw.py groceries`. Kept: permit
+type (`SEAT_CAP`) "Grocery Store-no seating" with `CITY` = SEATTLE: 335 permits at 315 locations. Then
+one store per location (rounded to 5 decimals, about 1 m) and only points inside the city limits (the
+police area outlines): 283 stores.
+
+| Column | Meaning |
+|---|---|
+| `grocery_id` | Row number (by location). Not a permit number. |
+| `lat`, `lon` | Store point, WGS84, rounded to 5 decimals. |
+| `zip` | The King County ZIP shape the point sits in. |
+
+Names, addresses and permit details are left out: locations only.
+**Limits:** "Grocery Store" is the county's permit type, not a store size, so the count includes small
+markets and convenience stores. A supermarket whose permit is a seating type (for an in-store café
+or deli) is not counted. The county's inspection table on data.kingcounty.gov now needs a login, so
+the open GIS copy is used.
+
 ## Building size (model field `rentals.building_size`)
 
 From `building_units`, all homes registered at the address: `Houses (1 home)` (1 or unknown),
