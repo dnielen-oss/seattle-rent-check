@@ -10,6 +10,7 @@ Usage:
 - beats: SPD beat polygons (City of Seattle GIS) as GeoJSON in WGS84.
 - rents: Census ACS median gross rent (B25064) for every geography.
 - population: Census 2020 blocks for Washington with population (TIGER/Line).
+- schools: public, charter and private school locations (City of Seattle GIS).
 
 Set SOCRATA_APP_TOKEN in the environment to use an app token (optional).
 """
@@ -68,7 +69,19 @@ ACS_URL = (f"https://www2.census.gov/programs-surveys/acs/summary_file/{ACS_YEAR
 # block's inside point INTPTLAT20/INTPTLON20). Official 2020 count; no API key needed. About 200 MB.
 POP_URL = "https://www2.census.gov/geo/tiger/TIGER2020/TABBLOCK20/tl_2020_53_tabblock20.zip"
 
-wanted = sys.argv[1:] or [*JOBS, "beats", "rents", "population"]
+# Schools (City of Seattle GIS, official layers; counts and locations only, no ratings):
+#   Public_School  - Seattle Public Schools buildings (kept: SITE_USE Active or Interim)
+#   Charter_School - public charter schools
+#   Private_School - private schools in the City of Seattle
+_SCH = "https://services.arcgis.com/ZOyb2t4B0UYuYNYH/arcgis/rest/services/"
+SCHOOLS = {
+    "schools_public.geojson": _SCH + "Public_School/FeatureServer/0/query?where=SITE_USE+IN+(%27Active%27,%27Interim%27)"
+                                     "&outFields=NAME,TYPE,GRADE,SITE_USE,ZIP&outSR=4326&f=geojson",
+    "schools_charter.geojson": _SCH + "Charter_School/FeatureServer/0/query?where=1%3D1&outFields=NAME,GRADE,ZIP&outSR=4326&f=geojson",
+    "schools_private.geojson": _SCH + "Private_School/FeatureServer/0/query?where=1%3D1&outFields=NAME,SCHOOL_ZIP&outSR=4326&f=geojson",
+}
+
+wanted = sys.argv[1:] or [*JOBS, "beats", "rents", "population", "schools"]
 for name in wanted:
     t0 = time.time()
     print(f"{name} ...")
@@ -81,6 +94,17 @@ for name in wanted:
             path = OUT / fname
             path.write_bytes(r.content)
             print(f"  {fname}: {len(r.json()['features'])} shapes, {path.stat().st_size/1e6:.1f} MB")
+        print()
+        continue
+    if name == "schools":
+        for fname, url in SCHOOLS.items():
+            r = requests.get(url, timeout=120)
+            r.raise_for_status()
+            n = len(r.json().get("features") or [])
+            if not n:
+                raise RuntimeError(f"{fname}: download returned no schools")
+            (OUT / fname).write_bytes(r.content)
+            print(f"  {fname}: {n} schools")
         print()
         continue
     if name == "rents":

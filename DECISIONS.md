@@ -936,3 +936,27 @@ own `crime_trend`.
   violations by size.
 - **Steps:** the 3 steps follow the new order ("Check the cards and map." / "Then see the trend
   below.").
+
+## 44. Schools nearby
+
+**Source:** the City of Seattle's official GIS layers (the same publisher as the police areas):
+- `Public_School`: Seattle Public Schools buildings. Kept: 106 sites in use (Active or Interim).
+  Left out: 11 closed, leased or admin sites.
+- `Charter_School`: 4 public charter schools.
+- `Private_School`: 77 private schools in the city.
+
+King County GIS also has a `Schools` layer (637 schools county-wide), but it was last edited in 2018.
+Seattle Public Schools' own `SPSSchools2024` layer covers only SPS, so the city layers won.
+
+**What shows:**
+- Counts and locations only: no names, ratings or scores. The table stores no names.
+- Charter schools count as public, because in Washington they are public schools.
+- A school counts for the ZIP shape it sits in (all 187 match a Seattle ZIP).
+- **Your selection:** with a ZIP picked, "In 98103: 14 schools (8 public, 6 private)."
+- **Property page, "What's nearby":** the same line for the property's ZIP.
+- **Main map:** a new "Also show" row with a Schools button (off by default; URL `~places=schools`).
+  The button holds a list, so grocery stores (#45) can join it. Dots are charcoal with a white ring:
+  charcoal has no crime, housing, rent or picked meaning. Hover shows the school type, ZIP and grades.
+
+**Check:** 98103 has 14 schools in DuckDB (8 public, 6 private), the same as the page. The map has
+187 school dots.

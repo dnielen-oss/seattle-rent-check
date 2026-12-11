@@ -1,6 +1,6 @@
 import React from "react";
 import { useQuery } from "@malloyyo/dashboard";
-import { SelectionPanel, zillowUrl } from "./shared/selection.jsx";
+import { SelectionPanel, zillowUrl, schoolsLine } from "./shared/selection.jsx";
 import {
   C, PageShell, FilterBar, FriendlyError, Tile, useGoTo,
   fmt, fmtDay, toDate, rentText, titleAddress, plural, inHundred, selectedZip, average, vsAverage, capital,
@@ -128,7 +128,10 @@ export default function Dashboard({ givens }) {
 
   const zipRent = b ? (rentsQ.rows || []).find((r) => r.zip === b.zip_code) : null;
   // "What's nearby" in the property's ZIP code (schools and grocery stores are added in #44 and #45).
-  const nearby = null;
+  const schoolsQ = useQuery({ query: "nearby_schools" });
+  const nearby = b && (schoolsQ.rows || []).length
+    ? <div><b>In {b.zip_code}:</b> {schoolsLine(schoolsQ.rows, b.zip_code)}. <span style={{ color: C.sub }}>Public and private, from the City of Seattle.</span></div>
+    : null;
   const rentInfo = rentInfoQ.rows && rentInfoQ.rows[0];
   const filtersBar = <FilterBar givens={givens} extra={<div style={{ alignSelf: "center" }}>{back}</div>} />;
 
@@ -200,6 +203,7 @@ export default function Dashboard({ givens }) {
               <li>"Problem" is guessed from keywords. Complaint texts aren't shown because they can contain names. The city's record page has the details.</li>
               <li>"Nearby" crime is the police department's area (beat) this property is in. The Seattle average is the average of the city's 51 land beats. Crimes are reported crimes, Dec 2023 – Nov 2026.</li>
               <li>"Typical rent" is the median gross rent in this ZIP code from the Census Bureau's American Community Survey{rentInfo ? `, ${rentInfo.rent_years}` : ""} (5-year estimates), including utilities. It covers all renters, so new leases usually cost more. It isn't this property's rent.</li>
+              <li>Schools are from the City of Seattle's map data: Seattle Public Schools buildings in use, public charter schools (counted as public) and private schools. Counts and locations only, with no names or ratings. A school counts for the ZIP code it sits in.</li>
               <li>No landlord, owner or tenant names are shown.</li>
             </ul>
             <p className="rh-note">{back}</p>

@@ -57,6 +57,7 @@ export const C = {
   // rentals (counts with no crime or housing meaning): slate grays
   rentalLight: "#E6E9EF",
   rentalDark: "#34435C",
+  school: "#2B3440",         // schools on the map: charcoal dots (no crime, housing or rent meaning)
   sizes: ["#D5DBE4", "#AEB8C7", "#8794A8", "#5F6E86", "#34435C"], // building sizes, small -> large
   ...PALETTES[PALETTE],
 };
@@ -164,6 +165,7 @@ html, body { background: ${C.bg} !important; color: ${C.text}; margin: 0; }
 .rh-sel-k { font-size: 11.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: ${C.sub}; }
 .rh-sel-title { font-size: 20px; font-weight: 800; color: ${C.navy}; line-height: 1.2; margin-top: 2px; }
 .rh-sel-sub { font-size: 13px; color: ${C.sub}; line-height: 1.35; }
+.rh-sel-near { font-size: 13px; color: ${C.text}; margin-top: 4px; }
 .rh-sel-box { font-size: 13.5px; line-height: 1.4; min-width: 0; }
 .rh-sel-ratings { display: grid; grid-template-columns: repeat(3, minmax(96px, auto)); column-gap: 16px; row-gap: 4px; }
 .rh-sel-v { font-size: 15px; font-weight: 800; line-height: 1.25; }
@@ -409,6 +411,19 @@ export function BuildingSearch({ givens }) {
 }
 
 // A two- or three-way switch.
+// On/off buttons for extra map layers (several can be on): value is a comma list like "schools".
+export function Toggles({ label, value, options, onChange }) {
+  const on = new Set(String(value || "").split(",").filter(Boolean));
+  const flip = (v) => { const n = new Set(on); n.has(v) ? n.delete(v) : n.add(v); onChange(options.map(([k]) => k).filter((k) => n.has(k)).join(",")); };
+  return (
+    <div role="group" aria-label={label} className="rh-seg">
+      {options.map(([v, text]) => (
+        <button key={v} aria-pressed={on.has(v)} onClick={() => flip(v)}>{on.has(v) ? "✓ " : ""}{text}</button>
+      ))}
+    </div>
+  );
+}
+
 export function Switch({ label, value, options, onChange }) {
   return (
     <div role="group" aria-label={label} className="rh-seg">

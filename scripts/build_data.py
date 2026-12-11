@@ -9,6 +9,7 @@ Writes to data/:
   zip_beats.parquet        ZIP x beat, with rentals and units (for the ZIP filter)
   rents.parquet            median gross rent by ZIP (Census ACS 5-year)
   zip_crime.parquet        per ZIP: crime around it per area and per 1,000 residents (ratings)
+  schools.parquet          public, charter and private schools with their ZIP (City of Seattle GIS)
   build_info.parquet       build date and data date ranges
 
 Privacy: no landlord/contact names, no property names (they often hold a person's name),
@@ -376,6 +377,21 @@ FROM zb JOIN bc USING (beat) JOIN beat_pop bp USING (beat) JOIN homes USING (zip
 GROUP BY zb.zip ORDER BY zb.zip""")
 seattle_pop = con.sql("SELECT sum(population) FROM beat_pop").fetchall()[0][0]
 
+# Schools (City of Seattle GIS): public (Seattle Public Schools, active or interim sites), charter and
+# private. Counts and locations only: no names, ratings or scores. Each school's ZIP comes from the ZIP
+# shapes (the point inside the King County ZIP polygon), so it matches the rest of the site.
+con.sql(f"""
+CREATE TABLE schools AS
+WITH s AS (
+  SELECT 'Public' AS kind, GRADE AS grades, geom FROM ST_Read('{RAW}/schools_public.geojson')
+  UNION ALL SELECT 'Charter', replace(GRADE, ' ', ''), geom FROM ST_Read('{RAW}/schools_charter.geojson')
+  UNION ALL SELECT 'Private', NULL, geom FROM ST_Read('{RAW}/schools_private.geojson')),
+z AS (SELECT ZIPCODE AS zip, ST_MakeValid(geom) AS geom FROM ST_Read('{RAW}/kc_zipcodes.geojson'))
+SELECT row_number() OVER (ORDER BY s.kind, ST_Y(s.geom), ST_X(s.geom))::INT AS school_id, s.kind, s.grades,
+       round(ST_Y(s.geom), 6) AS lat, round(ST_X(s.geom), 6) AS lon,
+       (SELECT min(z.zip) FROM z WHERE ST_Contains(z.geom, s.geom)) AS zip
+FROM s WHERE s.geom IS NOT NULL""")
+
 con.sql(f"""
 CREATE TABLE build_info AS
 SELECT DATE '{TODAY}' AS built_on,
@@ -390,9 +406,9 @@ SELECT DATE '{TODAY}' AS built_on,
 # --------------------------------------------------------------------------- write + checks
 TABLES = {"rentals": "rentals", "housing_records": "housing_records", "rental_records": "rental_records_out",
           "crime": "crime", "crime_types": "crime_types", "beats": "beats", "zips": "zips",
-          "zip_beats": "zip_beats", "rents": "rents", "zip_crime": "zip_crime", "build_info": "build_info"}
+          "zip_beats": "zip_beats", "rents": "rents", "zip_crime": "zip_crime", "schools": "schools", "build_info": "build_info"}
 MIN_ROWS = {"rentals": 20_000, "housing_records": 30_000, "rental_records": 20_000,
-            "crime": 10_000, "crime_types": 500, "beats": 50, "zips": 25, "zip_beats": 80, "rents": 25, "zip_crime": 25, "build_info": 1}
+            "crime": 10_000, "crime_types": 500, "beats": 50, "zips": 25, "zip_beats": 80, "rents": 25, "zip_crime": 25, "schools": 150, "build_info": 1}
 
 print(f"{'file':28s} {'rows':>9s} {'size':>9s}")
 total = 0

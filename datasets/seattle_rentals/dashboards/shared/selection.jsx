@@ -8,7 +8,7 @@
 // rent or problem types here: the cards show those (DECISIONS.md #36). Queries: panel_* in each page's .malloy (DECISIONS.md #33).
 import React, { useState } from "react";
 import { useQuery } from "@malloyyo/dashboard";
-import { C, fmt, selectedZip, rounded, average } from "./ui.jsx";
+import { C, fmt, plural, selectedZip, rounded, average } from "./ui.jsx";
 import { usePick } from "./ranked.jsx";
 
 export const MIN_HOMES = 500; // ZIPs with fewer rental homes get "Not enough data"
@@ -21,6 +21,13 @@ export function fifth(values, mine) {
 }
 export const isZipId = (id) => /^\d{5}$/.test(String(id || ""));
 // Zillow's rental search for one ZIP code ("_rb" = search by place), e.g. /homes/for_rent/98103_rb/.
+// "14 schools (9 public, 5 private)" for a ZIP code, from the nearby_schools query.
+export function schoolsLine(rowsOf, zip) {
+  const r = (rowsOf || []).find((x) => x.zip === zip);
+  if (!r || !Number(r.school_count)) return "No schools on the city's lists";
+  const pub = Number(r.public_count), pri = Number(r.private_count);
+  return `${plural(r.school_count, "school")} (${[pub ? `${fmt(pub)} public` : "", pri ? `${fmt(pri)} private` : ""].filter(Boolean).join(", ")})`;
+}
 export const zillowUrl = (zip) => `https://www.zillow.com/homes/for_rent/${encodeURIComponent(zip)}_rb/`;
 const rows = (q) => q.rows || [];
 
@@ -46,6 +53,7 @@ export function SelectionPanel({ givens, fallbackZip = null, budgetLine = null }
   const housingQ = useQuery({ query: "panel_housing", givens });
   const infoQ = useQuery({ query: "panel_info" });
   const areasQ = useQuery({ query: "panel_areas" });
+  const schoolsQ = useQuery({ query: "nearby_schools" });
   const info = rows(infoQ)[0];
 
   const zip = isZipId(pick) ? pick : !pick ? (selectedZip(givens) || fallbackZip) : null;
@@ -102,6 +110,7 @@ export function SelectionPanel({ givens, fallbackZip = null, budgetLine = null }
             // A plain Zillow search for the ZIP: nothing is copied or stored from it.
             <a className="rh-zillow" href={zillowUrl(zip)} target="_blank" rel="noopener noreferrer">See rentals in {zip} on Zillow ↗</a>
           ) : null}
+          {zip && !area && rows(schoolsQ).length ? <div className="rh-sel-near">In {zip}: {schoolsLine(rows(schoolsQ), zip)}.</div> : null}
         </div>
         {!open ? null : area ? (
           <>

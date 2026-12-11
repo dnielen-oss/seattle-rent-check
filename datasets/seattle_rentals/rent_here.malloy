@@ -429,3 +429,31 @@ source: zip_beats is zip_beats_table include {
     #" Rental buildings of this ZIP in this beat.
     buildings
 }
+
+// ── schools ────────────────────────────────────────────────────────────────────────────────
+#" Schools in Seattle (City of Seattle GIS): Seattle Public Schools buildings in use, public charter
+#" schools, and private schools. Counts and locations only: no names, ratings or scores.
+#(agent) ZIP is the King County ZIP shape the school sits in. Public counts include charter schools.
+source: schools is schools_table include {
+  public:
+    #" Public (Seattle Public Schools), Charter (public charter) or Private.
+    kind
+    #" Grades taught, like K-5 or 9-12 (none for private schools).
+    grades
+    #" Latitude.
+    lat
+    #" Longitude.
+    lon
+    #" 5-digit ZIP code the school is in.
+    zip
+  internal: school_id
+} extend {
+  primary_key: school_id
+  public measure:
+    #" Number of schools.
+    school_count is count()
+    #" Public schools, charter included.
+    public_count is count() { where: kind != 'Private' }
+    #" Private schools.
+    private_count is count() { where: kind = 'Private' }
+}

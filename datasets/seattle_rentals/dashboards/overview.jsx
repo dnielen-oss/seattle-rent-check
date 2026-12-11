@@ -2,7 +2,7 @@ import React, { useMemo, useState } from "react";
 import { useQuery, useUrlState } from "@malloyyo/dashboard";
 import { Chart } from "./shared/charts.jsx";
 import {
-  C, rgba, PageShell, FilterBar, FriendlyError, Tile, Swatch, Switch, HowTo, useGoTo, buildingGivens, buildingHref,
+  C, rgba, PageShell, FilterBar, FriendlyError, Tile, Swatch, Switch, Toggles, HowTo, useGoTo, buildingGivens, buildingHref,
   fmt, fmt1, per1000, rounded, rentIsApprox, rentText, inHundred, fmtDay, fmtMonth, titleAddress, plural, selectedZip, average, vsAverage, capital,
 } from "./shared/ui.jsx";
 import { SafeMap, SEATTLE_BOUNDS, fitBounds, scale, gradient, fifths, stepScale, StepLegend } from "./shared/map.jsx";
@@ -70,6 +70,11 @@ function NeighborhoodMap({ givens, zip, zipBeats, beats, water, recent, cityAvg,
   // Two control rows: what colors the areas (crime, rent or nothing), and whether housing problems show.
   const [colorBy, setColorBy] = useUrlState("color", "crime");
   const [houses, setHouses] = useUrlState("problems", "show");
+  const [places, setPlaces] = useUrlState("places", ""); // extra dot layers: "schools"
+  const showSchools = String(places).split(",").includes("schools");
+  const schoolsQ = useQuery({ query: "school_dots" });
+  const schools = schoolsQ.rows || [];
+  const bySchool = useMemo(() => new Map(schools.map((r, k) => [`school:${k}`, r])), [schools]);
   const goTo = useGoTo();
   // One dot per property with a violation (dots_*: 477 / 1,986 rows); complaints are a glow from the
   // 250 m block counts (heat_cells_*), because 3,593 / 6,705 properties had one (DECISIONS.md #34).
@@ -158,6 +163,13 @@ function NeighborhoodMap({ givens, zip, zipBeats, beats, water, recent, cityAvg,
         customdata: dots.map((r) => `dot:${r.building}`),
         marker: { size: dots.map((r) => dotSize(r.violations)), color: C.violation, opacity: 0.9 } });
     }
+    if (showSchools && schools.length) {
+      // Schools: small charcoal dots with a white ring, on top of the shading and housing dots.
+      const lat = schools.map((r) => Number(r.lat)), lon = schools.map((r) => Number(r.lon));
+      t.push({ type: "scattermap", name: "school-outline", lat, lon, mode: "markers", hoverinfo: "skip", marker: { size: 11, color: "#ffffff", opacity: 0.95 } });
+      t.push({ type: "scattermap", name: "schools", lat, lon, mode: "markers", hoverinfo: "none",
+        customdata: schools.map((r, k) => `school:${k}`), marker: { size: 7, color: C.school, opacity: 0.95 } });
+    }
     if (outZips.length) t.push({ name: "over-budget", geojson: geo, locations: outZips.map((z) => `zip:${z}`), z: outZips.map(() => 0),
       colorscale: [[0, "rgba(255,255,255,0.62)"], [1, "rgba(255,255,255,0.62)"]], marker: { line: { width: 0 } }, hoverinfo: "skip" });
     if (focus && focus !== pick) t.push({ name: "focus", geojson: geo, locations: [fid(focus)], z: [0],
@@ -165,7 +177,7 @@ function NeighborhoodMap({ givens, zip, zipBeats, beats, water, recent, cityAvg,
     if (pick) t.push({ name: "pick", geojson: geo, locations: [fid(pick)], z: [0],
       colorscale: [[0, "rgba(230,159,0,0.10)"], [1, "rgba(230,159,0,0.10)"]], marker: { line: { width: 4, color: C.picked } }, hoverinfo: "skip" });
     return t;
-  }, [geo, beats, water, cells, shown, picked, showCrime, showHousing, showRent, rentZips, approxZips, crimeSteps, cField, hField, cMax, hMax, housingKind, zip, pick, focus, showDots, showGlow, dots, outZips]);
+  }, [geo, beats, water, cells, shown, picked, showCrime, showHousing, showRent, rentZips, approxZips, crimeSteps, cField, hField, cMax, hMax, housingKind, zip, pick, focus, showDots, showGlow, dots, outZips, showSchools, schools]);
 
   // Open on Seattle's city limits; with a ZIP picked, on that ZIP's housing squares.
   const pickShape = useMemo(() => {
@@ -205,6 +217,12 @@ function NeighborhoodMap({ givens, zip, zipBeats, beats, water, recent, cityAvg,
   const cardFor = (id) => {
     if (!id) return null;
     if (String(id).startsWith("zip:")) return zipCard(String(id).slice(4));
+    if (String(id).startsWith("school:")) {
+      const s = bySchool.get(id);
+      if (!s) return null;
+      return <><b>{s.kind === "Private" ? "Private school" : s.kind === "Charter" ? "Public charter school" : "Public school"}</b>
+        {s.zip ? <span style={{ color: C.sub }}> · {s.zip}</span> : null}{s.grades ? <><br />Grades {s.grades}</> : null}</>;
+    }
     if (String(id).startsWith("dot:")) {
       const d = byDot.get(id);
       if (!d) return null;
@@ -287,6 +305,15 @@ function NeighborhoodMap({ givens, zip, zipBeats, beats, water, recent, cityAvg,
                 <StepLegend colors={C.rentSteps} ranges={rentSteps.ranges} fmt={(n) => `$${fmt(n)}`} unit="a month" />
                 {approxZips.length ? <div style={{ marginTop: 6 }}><Swatch color={C.noData} label="Approximate rent (wide margin)" /></div> : null}
                 <p className="rh-note" style={{ marginTop: 6 }}>Rent is known per ZIP code, not per property.</p>
+              </div>
+            ) : null}
+          </div>
+          <div>
+            <div className="rh-flabel">Also show</div>
+            <Toggles label="Also show" value={places} onChange={setPlaces} options={[["schools", "Schools"]]} />
+            {showSchools ? (
+              <div style={{ marginTop: 8 }}>
+                <Swatch color={C.school} label="School (public or private)" />
               </div>
             ) : null}
           </div>
@@ -400,6 +427,7 @@ function About({ dates }) {
         <li><b>Per 1,000 homes</b> divides by the number of rental units, so big and small areas compare fairly.</li>
         <li><b>Most common</b> on the violation cards follows the filters (ZIP code, building size, years). Shares are of all violations, including ones without a clear type.</li>
         <li><b>The map's dots</b> are rental properties with at least one violation in the period, one dot each; bigger dots had more violations. They follow the ZIP code, building size and years filters. Complaints are shown as a glow instead: too many properties had one for a dot each. The glow is built from complaints counted in blocks about 250 m (800 ft) wide.</li>
+        <li><b>Also show: Schools</b> adds a dot for each school. Schools are from the City of Seattle's map data: Seattle Public Schools buildings in use, public charter schools (counted as public) and private schools. Counts and locations only, with no names or ratings. A school counts for the ZIP code it sits in.</li>
         <li><b>Color areas by</b> shades the police areas by crime, or the ZIP codes by typical rent. "Plain map" shows only the streets.</li>
         <li><b>Building size</b>: houses have 1 rental home, small buildings 2–19, large buildings 20 or more. All registered rentals are homes.</li>
         <li><b>Approximate rent</b>: where the Census margin of error is more than 10% of the rent, the rent shows "± $X (approximate)". These ZIP codes are gray on the rent map and left out of rent rankings.</li>

@@ -152,6 +152,25 @@ Rent is per ZIP code, never per building. Pages call it "typical rent".
 
 The page ranks the 23 ZIP codes with 500+ rental homes into five equal groups (DECISIONS.md #28).
 
+## schools.parquet: schools in Seattle (187)
+
+Source: City of Seattle GIS (services.arcgis.com/ZOyb2t4B0UYuYNYH), three official layers downloaded
+by `scripts/03_fetch_raw.py schools`:
+`Public_School` (Seattle Public Schools buildings, kept where `SITE_USE` is Active or Interim: 106),
+`Charter_School` (public charter schools: 4) and `Private_School` (private schools in the City of Seattle: 77).
+
+| Column | Meaning |
+|---|---|
+| `school_id` | Row number (by kind, then location). Not a school code. |
+| `kind` | `Public`, `Charter` or `Private`. Pages count charter schools as public. |
+| `grades` | Grades taught, like `K-5` or `9-12`. Empty for private schools (not in that layer). |
+| `lat`, `lon` | School point, WGS84, rounded to 6 decimals. |
+| `zip` | The King County ZIP shape (kc_zipcodes) the point sits in. All 187 fall in a Seattle ZIP. |
+
+Names, phones and websites are left out on purpose: counts and locations only, no ratings.
+SPS closed, leased and admin sites are left out. Pages: the ZIP line in "Your selection", "What's nearby" on
+the property page, and the "Also show: Schools" dot layer on the main map.
+
 ## Building size (model field `rentals.building_size`)
 
 From `building_units`, all homes registered at the address: `Houses (1 home)` (1 or unknown),

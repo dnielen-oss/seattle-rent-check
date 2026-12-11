@@ -101,3 +101,6 @@ query: panel_areas is crime -> {
   group_by: beat, area_name is beat_info.area_name, population is beat_info.population_2020
   aggregate: violent_per_year, property_per_year
 }
+
+// Schools per ZIP code (selection panel, property page) and every school (map layer).
+query: nearby_schools is schools -> { group_by: zip; aggregate: school_count, public_count, private_count }
