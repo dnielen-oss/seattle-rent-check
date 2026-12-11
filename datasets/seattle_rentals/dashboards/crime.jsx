@@ -1,9 +1,13 @@
 import React, { useMemo, useState } from "react";
 import { useUrlState } from "@malloyyo/dashboard";
 import { C, PageShell, FilterBar, Switch, FriendlyError, Tile, HowTo, fmt, rounded, fmtMonth, selectedZip, average, vsAverage, capital, plural } from "./shared/ui.jsx";
-import { useRows, SizedChart, PlotlyBox, chartConfig, trendWords } from "./shared/charts.jsx";
+import { useRows, Chart, SizedChart, PlotlyBox, chartConfig, trendWords, lineSpec } from "./shared/charts.jsx";
 import { AreaMap, fifths, stepScale, StepLegend } from "./shared/map.jsx";
 import { useBudget } from "./shared/budget.jsx";
+
+// Crimes each month (the full trend; the main page links here instead of repeating it).
+const VIOLENT_LINE = lineSpec({ x: "month_start", y: "offense_count", color: C.violent, title: "Violent crimes" });
+const PROPERTY_LINE = lineSpec({ x: "month_start", y: "offense_count", color: C.property, title: "Property crimes" });
 import { RankedList, usePick } from "./shared/ranked.jsx";
 import { SelectionPanel } from "./shared/selection.jsx";
 
@@ -79,6 +83,9 @@ export default function Dashboard({ givens: rawGivens }) {
     return [...m.values()];
   }, [trend.rows]);
   const v = trendWords(byType, "Violent"), p = trendWords(byType, "Property");
+  // Monthly lines (moved here from the main page): one series per crime type.
+  const violentRows = useMemo(() => byType.filter((r) => r.crime_type === "Violent"), [byType]);
+  const propertyRows = useMemo(() => byType.filter((r) => r.crime_type === "Property"), [byType]);
   const vPct = useMemo(() => {
     const list = byType.filter((r) => r.crime_type === "Violent").sort((a, b) => String(a.month_start).localeCompare(String(b.month_start)));
     if (list.length < 24) return null;
@@ -169,8 +176,20 @@ export default function Dashboard({ givens: rawGivens }) {
       <section className="rh-card" id="trend">
         <h3>Is crime going up?</h3>
         <p className="rh-answer">
-          {v && p ? <>Darker boxes are seasons with more of that crime than usual{zip ? ` around ${zip}` : ""}.</> : "Loading…"}
+          {/* Violent crime's change is on the card above; this line adds property crime. */}
+          {p ? <><b style={{ color: C.propertyText }}>Property crime:</b> {p}{/^(up|down)/.test(p) ? " from last year" : ""}{zip ? `, around ${zip}` : ""}.</> : "Loading…"}
         </p>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(420px, 1fr))", gap: 24 }}>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontWeight: 700, color: C.violent, fontSize: 14 }}>Violent crimes each month{zip ? " nearby" : ""}</div>
+            <Chart spec={VIOLENT_LINE} rows={violentRows} />
+          </div>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontWeight: 700, color: C.propertyText, fontSize: 14 }}>Property crimes each month{zip ? " nearby" : ""}</div>
+            <Chart spec={PROPERTY_LINE} rows={propertyRows} />
+          </div>
+        </div>
+        <div style={{ fontWeight: 700, fontSize: 14, margin: "18px 0 4px" }}>By season and type</div>
         <SizedChart rows={grid} make={gridSpec} height={330} />
         <p className="rh-note">Each box shows the crimes reported in one season (3 months). Darker means more than that crime's average season. Hover for details.</p>
       </section>

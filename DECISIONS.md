@@ -906,3 +906,12 @@ $2,000, $2,250, $2,500. "Clear filters" resets it.
 The tabs in the top bar and the browser tab titles use title case and match: "Where to Rent",
 "Housing Problems", "Crime", "Rentals", and "Property Record" for the property page (browser titles
 "Where to Rent · Seattle Rent Check" and so on). Headings and sentences on the pages keep sentence case.
+
+## 42. The crime trend lives on the Crime page
+
+The main page no longer has "Is crime going up?". Its two monthly line charts (violent and property
+crimes each month, last 3 years) moved to the Crime page's "Is crime going up?" section, above the
+season grid ("By season and type"). Both follow the ZIP filter. The section's sentence gives property
+crime's change from last year; violent crime's change is already on the "Violent crime vs. last year"
+card, so it isn't repeated. The main page's `crime_by_month` query is gone; the Crime page uses its
+own `crime_trend`.

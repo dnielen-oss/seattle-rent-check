@@ -337,67 +337,6 @@ function NeighborhoodMap({ givens, zip, zipBeats, beats, water, recent, cityAvg,
   );
 }
 
-// ── Crime over time ──────────────────────────────────────────────────────────────────────────
-const chartBase = {
-  width: "container", height: 200,
-  autosize: { type: "fit", contains: "padding", resize: true },
-  config: { view: { stroke: null }, font: "system-ui, -apple-system, Segoe UI, sans-serif",
-    axis: { labelColor: C.sub, titleColor: C.sub, gridColor: "#E6E9EE", domainColor: "#D0D5DD", tickColor: "#D0D5DD", labelFontSize: 12 } },
-};
-function monthChart(type, color) {
-  return {
-    ...chartBase,
-    transform: [{ filter: { field: "crime_type", equal: type } }, { calculate: "toDate(slice(datum.month_start, 0, 10))", as: "month" }],
-    layer: [
-      { mark: { type: "area", color, opacity: 0.12 } },
-      { mark: { type: "line", color, strokeWidth: 2.5 } },
-      { mark: { type: "point", filled: true, size: 28, color }, encoding: { tooltip: [
-        { field: "month", type: "temporal", title: "Month", format: "%B %Y", scale: { type: "utc" } },
-        { field: "offense_count", title: `${type} crimes`, format: "," }] } },
-    ],
-    encoding: {
-      x: { field: "month", type: "temporal", title: null, scale: { type: "utc" }, axis: { format: "%b %Y", labelAngle: 0, tickCount: 6 } },
-      y: { field: "offense_count", type: "quantitative", title: null, axis: { tickCount: 4 } },
-    },
-  };
-}
-const VIOLENT_CHART = monthChart("Violent", C.violent);
-const PROPERTY_CHART = monthChart("Property", C.property);
-
-// Last 12 months vs the 12 before: "about the same as last year", "down 5%", "up 8%".
-function trendWords(rows, type) {
-  const list = rows.filter((r) => r.crime_type === type).sort((a, b) => String(a.month_start).localeCompare(String(b.month_start)));
-  if (list.length < 24) return null;
-  const sum = (xs) => xs.reduce((s, r) => s + Number(r.offense_count), 0);
-  const last = sum(list.slice(-12)), prev = sum(list.slice(-24, -12));
-  if (!prev) return null;
-  const p = Math.round((100 * (last - prev)) / prev);
-  return Math.abs(p) < 3 ? "about the same as last year" : p < 0 ? `down ${-p}%` : `up ${p}%`;
-}
-
-function CrimeTrend({ givens, zip }) {
-  const rows = useQuery({ query: "crime_by_month", givens }).rows || [];
-  const v = trendWords(rows, "Violent"), p = trendWords(rows, "Property");
-  return (
-    <section className="rh-card">
-      <h3>Is crime going up?</h3>
-      <p className="rh-answer">
-        {v && p ? <><b style={{ color: C.violent }}>Violent crime:</b> {v}. <b style={{ color: C.propertyText }}>Property crime:</b> {p}.</> : "Crimes each month, last 3 years."}
-      </p>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(420px, 1fr))", gap: 24 }}>
-        <div style={{ minWidth: 0 }}>
-          <div style={{ fontWeight: 700, color: C.violent, fontSize: 14 }}>Violent crimes each month{zip ? " nearby" : ""}</div>
-          <Chart spec={VIOLENT_CHART} rows={rows} />
-        </div>
-        <div style={{ minWidth: 0 }}>
-          <div style={{ fontWeight: 700, color: C.propertyText, fontSize: 14 }}>Property crimes each month{zip ? " nearby" : ""}</div>
-          <Chart spec={PROPERTY_CHART} rows={rows} />
-        </div>
-      </div>
-    </section>
-  );
-}
-
 // ── Buildings ────────────────────────────────────────────────────────────────────────────────
 const STEP = 20;
 function Buildings({ givens, zip, recent }) {
@@ -565,7 +504,6 @@ export default function Dashboard({ givens: rawGivens }) {
                        zipHomes={new Map((zipCrimeQ.rows || []).map((r) => [r.zip, Number(r.rental_homes)]))}
                        outZips={outZips} />
       <Buildings givens={givens} zip={zip} recent={recent} />
-      <CrimeTrend givens={givens} zip={zip} />
       <About dates={dates} />
     </PageShell>
   );
