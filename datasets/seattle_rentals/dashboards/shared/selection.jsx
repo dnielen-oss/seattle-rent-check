@@ -58,6 +58,12 @@ export function SelectionPanel({ givens, fallbackZip = null, budgetLine = null }
 
   const zip = isZipId(pick) ? pick : !pick ? (selectedZip(givens) || fallbackZip) : null;
   const zipRow = zip ? rows(zipsQ).find((r) => r.zip === zip) : null;
+  // "Nearby" column: schools in the ZIP, and the typical distance to a supermarket (ZIPs with 10+ rental properties).
+  const schoolRow = zip ? rows(schoolsQ).find((r) => r.zip === zip) : null;
+  const nearSchools = !zip || !rows(schoolsQ).length ? null : !schoolRow || !Number(schoolRow.school_count) ? { n: "None listed", split: "" }
+    : { n: fmt(schoolRow.school_count), split: [Number(schoolRow.public_count) ? `${fmt(schoolRow.public_count)} public` : "",
+                                                Number(schoolRow.private_count) ? `${fmt(schoolRow.private_count)} private` : ""].filter(Boolean).join(", ") };
+  const nearMiles = zipRow && zipRow.supermarket_miles != null && Number(zipRow.supermarket_properties) >= 10 ? milesText(zipRow.supermarket_miles) : null;
   const area = pick && !isZipId(pick) ? rows(areasQ).find((a) => a.beat === pick) : null;
 
   // ── header line ──
@@ -103,20 +109,15 @@ export function SelectionPanel({ givens, fallbackZip = null, budgetLine = null }
   return (
     <section className={`rh-sel${open ? "" : " closed"}`} aria-label="Your selection" aria-live="polite">
       <div className="rh-sel-inner">
+        {/* Three columns: the ZIP (or area) | its ratings and the Zillow button | what's nearby.
+            On narrow screens they stack in that order. */}
         <div className="rh-sel-head">
           <div className="rh-sel-k">Your selection</div>
           <div className="rh-sel-title">{title}</div>
           <div className="rh-sel-sub">{sub}</div>
-          {zip && !area ? (
-            // A plain Zillow search for the ZIP: nothing is copied or stored from it.
-            <a className="rh-zillow" href={zillowUrl(zip)} target="_blank" rel="noopener noreferrer">See rentals in {zip} on Zillow ↗</a>
-          ) : null}
-          {zip && !area && rows(schoolsQ).length ? <div className="rh-sel-near">In {zip}: {schoolsLine(rows(schoolsQ), zip)}.</div> : null}
-          {zip && !area && zipRow && zipRow.supermarket_miles != null && Number(zipRow.supermarket_properties) >= 10
-            ? <div className="rh-sel-near">Typical distance to a supermarket: {milesText(zipRow.supermarket_miles)}.</div> : null}
         </div>
         {!open ? null : area ? (
-          <>
+          <div className="rh-sel-mid rh-sel-area">
             <div className="rh-sel-box">
               <div className="rh-sel-k">Crimes a year</div>
               <div><b style={{ color: C.violent }}>{fmt(area.violent_per_year)} violent</b> (Seattle average: {fmt(areaAvg("violent"))})</div>
@@ -128,14 +129,36 @@ export function SelectionPanel({ givens, fallbackZip = null, budgetLine = null }
               {areaRate != null ? <div>{fmt(areaRate)} crimes a year per 1,000 residents (Seattle: {fmt(cityRate)})</div> : null}
             </div>
             {areaBusy ? <div className="rh-sel-note">Many people work in or visit this area, so crime per resident runs high.</div> : null}
-          </>
-        ) : (
-          <div className="rh-sel-box rh-sel-ratings">
-            <Rating loading={ratingsLoading} label="Violent crime" color={C.violent} step={crimeStep("violent")} title="Crimes per 1,000 residents of the areas around the ZIP, ranked against Seattle's ZIP codes with 500+ rental homes, in five equal groups." />
-            <Rating loading={ratingsLoading} label="Property crime" color={C.propertyText} step={crimeStep("property")} title="Crimes per 1,000 residents of the areas around the ZIP, ranked in five equal groups." />
-            <Rating loading={ratingsLoading} label="Violations" color={C.violation} step={violStep} title="Violations per 1,000 rental homes, last 3 years, ranked in five equal groups." />
-            {visitorNote ? <div className="rh-sel-note">Many people work in or visit this area, so crime per resident runs high.</div> : null}
           </div>
+        ) : (
+          <>
+            <div className="rh-sel-mid">
+              <div className="rh-sel-box rh-sel-ratings">
+                <Rating loading={ratingsLoading} label="Violent crime" color={C.violent} step={crimeStep("violent")} title="Crimes per 1,000 residents of the areas around the ZIP, ranked against Seattle's ZIP codes with 500+ rental homes, in five equal groups." />
+                <Rating loading={ratingsLoading} label="Property crime" color={C.propertyText} step={crimeStep("property")} title="Crimes per 1,000 residents of the areas around the ZIP, ranked in five equal groups." />
+                <Rating loading={ratingsLoading} label="Violations" color={C.violation} step={violStep} title="Violations per 1,000 rental homes, last 3 years, ranked in five equal groups." />
+                {visitorNote ? <div className="rh-sel-note">Many people work in or visit this area, so crime per resident runs high.</div> : null}
+              </div>
+              {/* A plain Zillow search for the ZIP: nothing is copied or stored from it. */}
+              <a className="rh-zillow-btn" href={zillowUrl(zip)} target="_blank" rel="noopener noreferrer">See rentals in {zip} on Zillow ↗</a>
+            </div>
+            {nearSchools || nearMiles ? (
+              <div className="rh-sel-near-col" aria-label="Nearby">
+                {nearSchools ? (
+                  <div className="rh-sel-fact">
+                    <div className="rh-sel-k">Schools</div>
+                    <div className="rh-sel-v">{nearSchools.n}{nearSchools.split ? <span className="rh-sel-vs"> ({nearSchools.split})</span> : null}</div>
+                  </div>
+                ) : null}
+                {nearMiles ? (
+                  <div className="rh-sel-fact">
+                    <div className="rh-sel-k">Nearest supermarket</div>
+                    <div className="rh-sel-v">{nearMiles} <span className="rh-sel-vs">typical</span></div>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+          </>
         )}
         <button type="button" className="rh-sel-toggle" onClick={() => setOpen((o) => !o)} aria-expanded={open}>{open ? "Hide" : "Show"}</button>
       </div>

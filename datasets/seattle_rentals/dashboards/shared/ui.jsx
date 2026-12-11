@@ -86,17 +86,17 @@ html, body { background: ${C.bg} !important; color: ${C.text}; margin: 0; }
 .rh-tab:hover { color: #fff; }
 .rh-tab[aria-current="page"] { color: #fff; font-weight: 600; border-bottom-color: ${C.underline}; }
 .rh-filters { background: ${C.chrome}; border-bottom: 1px solid ${C.chromeLine}; }
-.rh-filters-inner { max-width: 1240px; margin: 0 auto; padding: 12px 24px 14px; box-sizing: border-box; display: flex; align-items: flex-end; gap: 14px; flex-wrap: wrap; }
+.rh-filters-inner { max-width: 1240px; margin: 0 auto; padding: 12px 24px 14px; box-sizing: border-box; display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
 .rh-filters-title { align-self: center; font-size: 15px; font-weight: 800; color: ${C.navy}; letter-spacing: .01em; padding-right: 4px; white-space: nowrap; }
 .rh-filters-title small { display: block; font-size: 12px; font-weight: 500; color: ${C.sub}; }
 .rh-flabel { color: ${C.sub}; margin-bottom: 4px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
 .rh-zip > * { background: transparent !important; border: 0 !important; margin: 0 !important; padding: 0 !important; }
 .rh-zip label, .rh-zip .dash-label { color: ${C.sub}; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
-.rh-zip select { font-size: 16px; min-width: 150px; min-height: 42px; border: 1px solid ${C.inputBorder} !important; border-radius: 8px !important; padding: 6px 10px; background: #fff; color: ${C.text}; }
+.rh-zip select { font-size: 16px; min-width: 112px; min-height: 42px; border: 1px solid ${C.inputBorder} !important; border-radius: 8px !important; padding: 6px 10px; background: #fff; color: ${C.text}; }
 .rh-rent { display: flex; flex-direction: column; }
-.rh-rent select { font-size: 16px; min-width: 110px; min-height: 42px; border: 1px solid ${C.inputBorder}; border-radius: 8px; padding: 6px 10px; background: #fff; color: ${C.text}; }
-.rh-clear { all: unset; cursor: pointer; min-height: 42px; box-sizing: border-box; padding: 0 16px; display: inline-flex; align-items: center; border-radius: 8px;
-  border: 1px solid ${C.navy}; color: ${C.navy}; background: #fff; font-size: 15px; font-weight: 700; }
+.rh-rent select { font-size: 16px; min-width: 96px; min-height: 42px; border: 1px solid ${C.inputBorder}; border-radius: 8px; padding: 6px 10px; background: #fff; color: ${C.text}; }
+.rh-clear { all: unset; cursor: pointer; min-height: 42px; box-sizing: border-box; padding: 0 12px; display: inline-flex; align-items: center; border-radius: 8px; white-space: nowrap;
+  border: 1px solid ${C.navy}; color: ${C.navy}; background: #fff; font-size: 14px; font-weight: 700; }
 .rh-clear:hover { background: ${C.navy}; color: #fff; }
 .rh-clear:focus-visible { outline: 2px solid ${C.accent}; outline-offset: 2px; }
 /* "How to use this page": the filter bar's ice blue, a thin border so it reads as its own box, compact. */
@@ -113,7 +113,7 @@ html, body { background: ${C.bg} !important; color: ${C.text}; margin: 0; }
 .rh-hint { margin: 0; font-size: 13px; color: ${C.sub}; background: ${C.chrome}; border-radius: 6px; padding: 6px 10px; line-height: 1.4; }
 .rh-howto .rh-words { display: flex; flex-wrap: wrap; gap: 2px 34px; margin-top: 8px; padding-top: 6px; border-top-color: ${C.chromeLine}; font-size: 14px; }
 .rh-howto .rh-words b { display: inline; margin-right: 6px; font-size: 14px; }
-.rh-search { position: relative; width: 250px; max-width: 100%; }
+.rh-search { position: relative; flex: 0 1 210px; min-width: 160px; max-width: 100%; }
 .rh-search input { width: 100%; box-sizing: border-box; min-height: 42px; font: inherit; font-size: 16px; padding: 6px 12px; border: 1px solid ${C.inputBorder}; border-radius: 8px; color: ${C.text}; background: #fff; }
 .rh-search input::placeholder { color: ${C.faint}; }
 .rh-results { position: absolute; z-index: 60; top: 100%; left: 0; right: 0; margin-top: 4px; background: #fff; border: 1px solid ${C.border}; border-radius: 8px;
@@ -125,7 +125,7 @@ html, body { background: ${C.bg} !important; color: ${C.text}; margin: 0; }
 .rh-seg { display: inline-flex; border: 1px solid ${C.inputBorder}; border-radius: 6px; overflow: hidden; }
 .rh-seg button { all: unset; cursor: pointer; padding: 6px 12px; font-size: 14px; color: ${C.text}; background: #fff; }
 .rh-filters .rh-seg { border-radius: 8px; }
-.rh-filters .rh-seg button { padding: 0 14px; min-height: 40px; display: inline-flex; align-items: center; font-size: 15px; }
+.rh-filters .rh-seg button { padding: 0 11px; min-height: 40px; display: inline-flex; align-items: center; font-size: 14.5px; white-space: nowrap; }
 .rh-seg button + button { border-left: 1px solid ${C.inputBorder}; }
 .rh-seg button[aria-pressed="true"] { background: ${C.navy}; color: #fff; font-weight: 600; }
 .rh-seg button:focus-visible { outline: 2px solid ${C.accent}; outline-offset: -2px; }
@@ -161,7 +161,15 @@ html, body { background: ${C.bg} !important; color: ${C.text}; margin: 0; }
 .rh-sel { background: ${C.card}; border-bottom: 1px solid ${C.border}; }
 .rh-sel.slim .rh-sel-inner { padding: 7px 24px; align-items: baseline; gap: 12px; font-size: 14px; color: ${C.sub}; }
 .rh-sel-inner { max-width: 1240px; margin: 0 auto; padding: 10px 24px; box-sizing: border-box; display: flex; gap: 22px; align-items: flex-start; }
-.rh-sel-head { flex: 0 0 230px; min-width: 0; }
+.rh-sel-head { flex: 0 0 210px; min-width: 0; }
+.rh-sel-mid { flex: 0 0 auto; display: grid; gap: 8px; min-width: 0; }
+.rh-sel-mid.rh-sel-area { display: flex; flex-wrap: wrap; gap: 8px 22px; flex: 1 1 auto; }
+.rh-zillow-btn { display: block; box-sizing: border-box; width: 100%; text-align: center; padding: 7px 12px; border-radius: 8px;
+  border: 1px solid ${C.accent}; background: ${C.accentSoft}; color: ${C.accent}; font-size: 15px; font-weight: 700; text-decoration: none; }
+.rh-zillow-btn:hover { background: ${C.accent}; color: #fff; }
+.rh-zillow-btn:focus-visible { outline: 2px solid ${C.accent}; outline-offset: 2px; }
+.rh-sel-near-col { flex: 0 1 auto; display: grid; gap: 8px; align-content: start; padding-left: 22px; border-left: 1px solid ${C.line}; min-width: 0; }
+.rh-sel-vs { font-size: 13px; font-weight: 600; color: ${C.sub}; }
 .rh-sel-k { font-size: 11.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: ${C.sub}; }
 .rh-sel-title { font-size: 20px; font-weight: 800; color: ${C.navy}; line-height: 1.2; margin-top: 2px; }
 .rh-sel-sub { font-size: 13px; color: ${C.sub}; line-height: 1.35; }
@@ -237,6 +245,15 @@ a.rh-ext { color: ${C.navy}; }
 .rh-key { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: ${C.text}; }
 .rh-swatch { display: inline-block; width: 14px; height: 14px; border-radius: 3px; flex: none; }
 .rh-loading { opacity: .55; transition: opacity .2s; }
+/* Small laptops (about 1024 px): keep the filters on one row. The "Filter this page" label goes
+   (each control has its own label), the search and buttons get a little narrower. */
+@media (max-width: 1120px) and (min-width: 901px) {
+  .rh-filters-inner { padding: 10px 16px 12px; gap: 10px; }
+  .rh-filters-title { display: none; }
+  .rh-search { flex: 0 1 170px; min-width: 150px; }
+  .rh-filters .rh-seg button { padding: 0 8px; font-size: 14px; }
+  .rh-zip select { min-width: 100px; }
+}
 /* Phones: the header, filters and panel scroll away instead of covering the page; cards stack. */
 @media (max-width: 640px) {
   .rh-sticky { position: static; }
@@ -248,6 +265,8 @@ a.rh-ext { color: ${C.navy}; }
   .rh-ratings { grid-template-columns: 1fr; }
   .rh-sel-inner { flex-wrap: wrap; gap: 10px 18px; }
   .rh-sel-head { flex-basis: 100%; }
+  .rh-sel-mid { flex: 1 1 100%; }
+  .rh-sel-near-col { flex: 1 1 100%; padding-left: 0; border-left: 0; grid-template-columns: repeat(2, auto); justify-content: start; column-gap: 28px; }
   .rh-howto .rh-steps { flex-direction: column; gap: 6px; }
   .rh-tiles4 { grid-template-columns: 1fr 1fr; }
 }

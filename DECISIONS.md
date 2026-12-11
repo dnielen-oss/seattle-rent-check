@@ -1030,3 +1030,32 @@ With Max rent $2,000, the map still dims the 14 over-budget ZIP codes under the 
 - Property values: half of all properties are within 0.37 miles of a store, and the farthest is 1.56 miles.
 - ZIP values run from 0.15 miles (98121) to 0.87 miles (98106).
 - 3401 Wallingford Ave N: 0.66 in DuckDB, shown as 0.7. 98103: 0.34, shown as 0.3. 98164 hides the line.
+
+## 47. Selection panel in three columns; filters on one row
+
+**Your selection, with a ZIP picked** (the same component on every page):
+- **Left:** the ZIP and its neighborhoods.
+- **Middle:** the three ratings, with the workers-and-visitors note under them where it applies.
+  Under that, the Zillow link as a button ("See rentals in 98101 on Zillow ↗"), 15 px bold, as wide
+  as the three ratings together.
+- **Right:** "Nearby", styled like the ratings (small uppercase label, bold value):
+  "SCHOOLS: 14 (8 public, 6 private)" and "NEAREST SUPERMARKET: 0.3 miles typical".
+  The supermarket line still needs 10 or more rental properties (#46).
+- **Height:** about 110 px (98103), or 138 px with the note (98101). Before, the Zillow link and the
+  nearby lines stacked under the ZIP name.
+- **Narrow screens (900 px and under):** stacks as ZIP, ratings, Zillow button, Nearby (Nearby's two
+  facts side by side).
+- **A police area clicked:** the area's boxes take the middle column, with no Zillow button or Nearby.
+
+**Filter bar:**
+- **Laptop width (1280 px):** everything fits on one row, Clear filters included. Changes:
+  - ZIP menu 112 px wide (was 150), Max rent 96 px (was 110).
+  - Address search 210 px, and it can shrink (was 250).
+  - Button padding 11 px (was 14), gaps 12 px (was 14), Clear filters 14 px text.
+- **901–1120 px (about 1024):** the "Filter this page" label is hidden (each control keeps its own
+  label), with a narrower search and slimmer buttons. Still one row at 1024.
+- **900 px and under:** the bar wraps as before.
+
+**Checked:**
+- The main page at 1280 and 1024 px with 98101 and 98103, and the Crime page at 1024 and 600 px.
+- No console errors.
