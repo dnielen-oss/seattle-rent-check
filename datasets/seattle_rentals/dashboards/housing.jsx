@@ -71,15 +71,17 @@ const heatSpec = {
   },
 };
 // Do problems differ by building size? Share of each size's problems, one cell per type and size.
-const SIZE_SHORT = "indexof(datum.building_size, 'Houses') === 0 ? 'Houses' : indexof(datum.building_size, 'Small') === 0 ? 'Small buildings' : 'Large buildings'";
+const SIZE_SHORT = "datum.building_size";
 const sizeSpec = {
   width: "container", height: 330,
   autosize: { type: "fit", contains: "padding", resize: true },
   config: chartConfig,
   transform: [{ calculate: SIZE_SHORT, as: "Size" }],
   encoding: {
-    x: { field: "Size", type: "nominal", sort: ["Houses", "Small buildings", "Large buildings"], title: null,
-         axis: { orient: "top", labelAngle: 0, labelFontSize: 12.5, labelColor: C.text, ticks: false, domain: false } },
+    x: { field: "Size", type: "nominal", sort: ["Houses (1 home)", "Small apartment buildings (2–19 homes)", "Large apartment buildings (20+ homes)"], title: null,
+         axis: { orient: "top", labelAngle: 0, labelFontSize: 12.5, labelColor: C.text, ticks: false, domain: false, labelLimit: 400, labelLineHeight: 15, labelPadding: 21, // the 2nd line draws below the anchor: lift by a line
+                // two lines: the name, then "(2–19 homes)"
+                labelExpr: "indexof(datum.label, ' (') > 0 ? [slice(datum.label, 0, indexof(datum.label, ' (')), slice(datum.label, indexof(datum.label, ' (') + 1)] : datum.label" } },
     y: { field: "problem", type: "nominal", sort: { op: "sum", field: "share", order: "descending" }, title: null,
          axis: { labelLimit: 220, labelFontSize: 12.5, labelColor: C.text, ticks: false, domain: false } },
   },
@@ -117,7 +119,7 @@ export default function Dashboard({ givens: rawGivens }) {
   const heat = useRows("heat_by_month", givens);
   const heatSeason = useRows("heat_season", givens).rows[0];
   const bySize = useRows(recent ? "problems_by_size_3y" : "problems_by_size_all", givens);
-  // The biggest gaps between houses and large buildings (shares come from the model).
+  // The biggest gaps between houses and large apartment buildings (shares come from the model).
   const sizeGap = useMemo(() => {
     const at = (sz, p) => { const r = bySize.rows.find((x) => String(x.building_size).startsWith(sz) && x.problem === p); return r ? Number(r.share) : 0; };
     const probs = [...new Set(bySize.rows.map((r) => r.problem))];
@@ -267,7 +269,7 @@ export default function Dashboard({ givens: rawGivens }) {
         <h3>Do problems differ by building size?</h3>
         <p className="rh-answer">
           {sizeGap
-            ? <><b>{sizeGap.big.p}</b> is a bigger share in large buildings ({Math.round(100 * sizeGap.big.l)}% vs. {Math.round(100 * sizeGap.big.h)}% in houses). <b>{sizeGap.house.p}</b> is a bigger share in houses ({Math.round(100 * sizeGap.house.h)}% vs. {Math.round(100 * sizeGap.house.l)}%).</>
+            ? <><b>{sizeGap.big.p}</b> is a bigger share in large apartment buildings ({Math.round(100 * sizeGap.big.l)}% vs. {Math.round(100 * sizeGap.big.h)}% in houses). <b>{sizeGap.house.p}</b> is a bigger share in houses ({Math.round(100 * sizeGap.house.h)}% vs. {Math.round(100 * sizeGap.house.l)}%).</>
             : bySize.loading ? "Loading…" : "Too few records here to compare."}
         </p>
         <Chart rows={bySize.rows} spec={sizeSpec} />
@@ -281,7 +283,7 @@ export default function Dashboard({ givens: rawGivens }) {
             <>Counts are complaints and violations at registered rental properties, matched by address or the same map point. Each record counts once.</>,
             <><b>Still open</b> means the city hasn't marked the violation done (any status other than Completed, Compliance Achieved, Closed or Withdrawn). Some open records are many years old.</>,
             <><b>Problem types</b> are guessed from keywords and are approximate. "Other / not described" isn't shown in the dot plot or the map's top 3. Hovering a ZIP code lists its 3 most common types; ZIP codes with fewer than 10 records in the period show "Too few records to compare." The map isn't colored by top type: most ZIP codes share the same one.</>,
-            <><b>Building size</b>: houses have 1 rental home, small buildings 2–19, large buildings 20 or more. The filter applies to every count on this page.</>
+            <><b>Building size</b>: houses have 1 rental home, small apartment buildings 2–19, large apartment buildings 20 or more. The filter applies to every count on this page.</>
           ] },
           { title: "Charts", items: [
             <><b>The trend starts in 2018.</b> The city only began recording landlord-tenant complaints in 2016–2017, so earlier complaints aren't comparable. {dates ? `${new Date(dates.built_on).getUTCFullYear()} runs through ${fmtDay(dates.housing_newest_record)}.` : ""} Older years only include properties that are rentals today.</>,

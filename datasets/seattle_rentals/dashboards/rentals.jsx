@@ -15,37 +15,53 @@ const RENT_SCALE = [[0, C.rentLight], [0.5, C.rentMid], [1, C.rentDark]];
 // or housing meaning are slate gray (#17); violations stay green.
 
 // The three building size groups, as in the size filter.
-const GROUPS = ["Houses (1 home)", "Small buildings (2–19 homes)", "Large buildings (20+ homes)"];
+const GROUPS = ["Houses (1 home)", "Small apartment buildings (2–19 homes)", "Large apartment buildings (20+ homes)"];
 const groupOf = (size) => (size === "1 home" ? GROUPS[0] : size === "2–4 homes" || size === "5–19 homes" ? GROUPS[1] : GROUPS[2]);
 const pctOf = (part, whole) => (whole ? Math.round((100 * part) / whole) : 0);
 const ordinal = (n) => { const s = ["th", "st", "nd", "rd"], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
 
-// Side-by-side bars: % of rental buildings and % of rental homes in each size group, labeled.
-const shareSpec = {
-  width: "container", height: 260,
+// One bar split into three: the share of rental homes in each size group, each part labeled.
+const SHORT_NAME = { [GROUPS[0]]: "Houses", [GROUPS[1]]: "Small apartment buildings", [GROUPS[2]]: "Large apartment buildings" };
+const homesSpec = {
+  width: "container", height: 150,
   autosize: { type: "fit", contains: "padding", resize: true },
-  config: chartConfig,
-  encoding: {
-    y: { field: "group", type: "nominal", sort: GROUPS, title: null, axis: { labelFontSize: 13.5, labelColor: C.text, labelLimit: 240, ticks: false, domain: false } },
-    yOffset: { field: "what", sort: ["Buildings", "Homes"] },
-    x: { field: "share", type: "quantitative", title: null, scale: { domain: [0, 1] }, axis: { format: ".0%", tickCount: 5 } },
-    color: { field: "what", type: "nominal", scale: { domain: ["Buildings", "Homes"], range: ["#AEB8C7", C.rentalDark] },
-      legend: { orient: "top", title: null, labelExpr: "datum.value === 'Buildings' ? 'Share of rental properties' : 'Share of rental homes'" } },
-  },
+  config: { ...chartConfig, view: { stroke: null } },
+  transform: [
+    { window: [{ op: "sum", field: "share", as: "end" }], sort: [{ field: "order" }], frame: [null, 0] },
+    { calculate: "datum.end - datum.share", as: "start" },
+    { calculate: "(datum.start + datum.end) / 2", as: "mid" },
+  ],
+  encoding: { y: { value: 70 } },
   layer: [
-    { mark: { type: "bar", cornerRadiusEnd: 3, height: { band: 0.9 } },
-      encoding: { tooltip: [{ field: "group", title: "Size" }, { field: "label", title: " " }, { field: "count", title: "Count", format: "," }] } },
-    { mark: { type: "text", align: "left", dx: 5, fontSize: 13, fontWeight: 700, color: C.text }, encoding: { text: { field: "pct" } } },
+    { mark: { type: "bar", height: 46, stroke: "#fff", strokeWidth: 2 },
+      encoding: {
+        x: { field: "start", type: "quantitative", scale: { domain: [0, 1] }, axis: null }, x2: { field: "end" },
+        color: { field: "group", type: "nominal", scale: { domain: GROUPS, range: ["#AEB8C7", "#5E6F88", C.rentalDark] }, legend: null },
+        tooltip: [{ field: "group", title: "Size" }, { field: "pct", title: "Share of rental homes" }, { field: "homes", title: "Rental homes", format: "," }],
+      } },
+    // the % inside each part (white on the dark parts)
+    { mark: { type: "text", fontSize: 15, fontWeight: 800 },
+      encoding: { x: { field: "mid", type: "quantitative" }, text: { field: "pct" },
+                  color: { condition: { test: "datum.order === 0", value: C.text }, value: "#fff" } } },
+    // the name above or below each part, alternating so neighbors don't collide
+    { mark: { type: "text", fontSize: 13, fontWeight: 600, color: C.text, baseline: "bottom" },
+      transform: [{ filter: "datum.order !== 1" }],
+      encoding: { x: { field: "mid", type: "quantitative" }, y: { value: 40 }, text: { field: "name" } } },
+    { mark: { type: "text", fontSize: 13, fontWeight: 600, color: C.text, baseline: "top" },
+      transform: [{ filter: "datum.order === 1" }],
+      encoding: { x: { field: "mid", type: "quantitative" }, y: { value: 100 }, text: { field: "name" } } },
   ],
 };
 
 // Lollipop: buildings with a violation, out of 100, by size group.
 const lollipopSpec = {
-  width: "container", height: 170,
+  width: "container", height: 210,
   autosize: { type: "fit", contains: "padding", resize: true },
   config: chartConfig,
   encoding: {
-    y: { field: "group", type: "nominal", sort: GROUPS, title: null, axis: { labelFontSize: 13, labelColor: C.text, labelLimit: 240, ticks: false, domain: false } },
+    y: { field: "group", type: "nominal", sort: GROUPS, title: null, axis: { labelFontSize: 13, labelColor: C.text, labelLimit: 240, ticks: false, domain: false,
+         // two lines: the name, then "(2–19 homes)"
+         labelLineHeight: 15, labelExpr: "indexof(datum.label, ' (') > 0 ? [slice(datum.label, 0, indexof(datum.label, ' (')), slice(datum.label, indexof(datum.label, ' (') + 1)] : datum.label" } },
     x: { field: "rate", type: "quantitative", title: "Properties with a violation, out of 100", axis: { tickCount: 5, grid: true } },
   },
   layer: [
@@ -117,12 +133,9 @@ export default function Dashboard({ givens: rawGivens }) {
     const rs = rows.filter((r) => groupOf(r.size) === g);
     return { group: g, buildings: rs.reduce((a, r) => a + r.buildings, 0), homes: rs.reduce((a, r) => a + r.homes, 0), with_v: rs.reduce((a, r) => a + r.with_v, 0) };
   });
-  const shareRows = groups.flatMap((g) => [
-    { group: g.group, what: "Buildings", share: totalB ? g.buildings / totalB : 0, count: g.buildings, label: "Share of rental properties" },
-    { group: g.group, what: "Homes", share: totalH ? g.homes / totalH : 0, count: g.homes, label: "Share of rental homes" },
-  ]).map((r) => ({ ...r, pct: `${Math.round(r.share * 100)}%` }));
-  const topB = [...groups].sort((a, b) => b.buildings - a.buildings)[0], topH = [...groups].sort((a, b) => b.homes - a.homes)[0];
-  const short = (g) => (g ? g.group.split(" (")[0].toLowerCase() : "");
+  const homeRows = groups.map((g, k) => ({ group: g.group, name: SHORT_NAME[g.group], order: k, homes: g.homes,
+    share: totalH ? g.homes / totalH : 0, pct: `${pctOf(g.homes, totalH)}%` }));
+  const topH = totalH ? [...homeRows].sort((a, b) => b.homes - a.homes)[0] : null;
 
   // Where: rental homes per ZIP.
   const zr = byZip.rows.map((r) => ({ zip: r.zip, homes: Number(r.unit_count), buildings: Number(r.building_count) })).sort((a, b) => b.homes - a.homes);
@@ -225,17 +238,16 @@ export default function Dashboard({ givens: rawGivens }) {
 
       <div className="rh-pair">
       <section className="rh-card" id="kinds">
-        <h3>What kinds of rental properties are there?</h3>
+        <h3>Where do Seattle's renters live?</h3>
         <p className="rh-answer">
-          {topB && topH ? <>Most rental properties are <b>{short(topB)}</b>, but most renters live in <b>{short(topH)}</b>.</> : "Loading…"}
+          {topH ? <><b>{topH.pct}</b> live in <b>{topH.name.toLowerCase()}</b>{zip ? ` in ${zip}` : ""}.</> : "Loading…"}
         </p>
-        <Chart rows={shareRows} spec={shareSpec} />
-        <p className="rh-note">Each pair of bars shows one size group: its share of rental properties and its share of rental homes {where}.</p>
+        <Chart rows={homeRows} spec={homesSpec} />
       </section>
       <section className="rh-card" id="bysize">
         <h3>How many properties had a violation?</h3>
         <p className="rh-answer">
-          {smallR && bigR ? <>Large buildings had more: <b style={{ color: C.violation }}>{fmt(bigR.rate)} in 100</b>, vs. <b style={{ color: C.violation }}>{smallR.rate < 1 ? "under 1" : fmt(smallR.rate)}</b> for houses.</> : "Loading…"}
+          {smallR && bigR ? <>Large apartment buildings had more: <b style={{ color: C.violation }}>{fmt(bigR.rate)} in 100</b>, vs. <b style={{ color: C.violation }}>{smallR.rate < 1 ? "under 1" : fmt(smallR.rate)}</b> for houses.</> : "Loading…"}
         </p>
         <Chart rows={lolli} spec={lollipopSpec} />
         <p className="rh-note">Out of 100 properties of each size {where}. {recent ? "Last 3 years" : "Since 2003"}.</p>
@@ -255,7 +267,7 @@ export default function Dashboard({ givens: rawGivens }) {
         groups={[
           { title: "Properties & housing problems", items: [
             <><b>Rental properties</b> are all addresses registered as rentals with the City of Seattle. A property is every registration at one address; condo towers register each unit separately. "Homes" are rental units.</>,
-            <><b>Building size</b> is the number of rental homes registered at the address: houses have 1, small buildings 2–19, large buildings 20 or more. A "house" can also be an ADU or one condo. Properties that list no homes are left out. All registered rentals are homes.</>,
+            <><b>Building size</b> is the number of rental homes registered at the address: houses have 1, small apartment buildings 2–19, large apartment buildings 20 or more. A "house" can also be an ADU or one condo. Properties that list no homes are left out. All registered rentals are homes.</>,
             <><b>Bigger buildings have more homes</b>, so more chances for a violation. Per home, they aren't necessarily worse.</>
           ] },
           { title: "Rent", items: [

@@ -1122,3 +1122,38 @@ Every page (and the property page's "About this record") now uses one shared `Ab
   view below the sticky bars.
 - **"How is this rated?"** A new link under the ZIP in "Your selection", shown when a ZIP is picked.
   It points there.
+
+## 50. Size group names, a simpler Rentals chart, no ranked list on the main map, new tab order
+
+- **Size group names.** The groups are now "Houses (1 home)", "Small apartment buildings (2–19
+  homes)" and "Large apartment buildings (20+ homes)".
+  - The names come from the model's `building_size` pick, so charts, text and the `$SIZE` filter
+    values all change together.
+  - The filter buttons stay short: Houses / Small apartments / Large apartments.
+  - Sentences say "large apartment buildings" (e.g. "Mostly large apartment buildings here").
+  - Old links with the old names in `$SIZE` no longer match a group.
+  - Long names wrap onto two lines, with "(2–19 homes)" below, in the Housing size grid and in the
+    Rentals violation chart.
+- **The filter bar stays on one row.** The longer buttons needed more room:
+  - From 1121 to 1340 px the bar's "Filter this page" title is hidden.
+  - From 901 to 1120 px the inputs and buttons are a little tighter.
+  - Checked at 1280 and 1024.
+- **Main page map.**
+  - The ranked list beside it is gone ("Most violent crime", "Most violations", "Highest typical
+    rent"). The legends and controls stay.
+  - The map takes the freed width: about 830 px at 1280 (was 640), with the controls in a column of
+    250–300 px.
+  - Clicking an area or ZIP still sets "Your selection".
+  - The Crime page keeps its ranked list.
+- **Rentals.** "What kinds of rental properties are there?" (properties vs. homes, side by side) is
+  replaced by "Where do Seattle's renters live?":
+  - One bar split into the three groups' shares of rental homes, each part labeled with its name and
+    %. There is no legend and no note.
+  - Answer: "72% live in large apartment buildings."
+  - The shares (8% / 20% / 72%) are the same homes shares the old chart showed.
+  - It stays side by side with "How many properties had a violation?".
+- **Tab order:** Where to Rent, Rentals, Housing Problems, Crime. The "How to use" links point within
+  each page, and no other links lead to a "next page", so they didn't change.
+- **Fix:** the size buttons now show which size is picked. The filter value has escaped spaces and
+  brackets ("Large\ apartment\ buildings\ \(20+…"), so the name match failed. Backslashes are
+  removed before matching, in the bar and in `selectedSize`.

@@ -256,12 +256,19 @@ a.rh-ext { color: ${C.navy}; }
 .rh-loading { opacity: .55; transition: opacity .2s; }
 /* Small laptops (about 1024 px): keep the filters on one row. The "Filter this page" label goes
    (each control has its own label), the search and buttons get a little narrower. */
-@media (max-width: 1120px) and (min-width: 901px) {
-  .rh-filters-inner { padding: 10px 16px 12px; gap: 10px; }
+/* The size buttons are long ("Small apartments"): drop the bar's title before anything wraps. */
+@media (max-width: 1340px) and (min-width: 1121px) {
   .rh-filters-title { display: none; }
-  .rh-search { flex: 0 1 170px; min-width: 150px; }
-  .rh-filters .rh-seg button { padding: 0 8px; font-size: 14px; }
-  .rh-zip select { min-width: 100px; }
+  .rh-filters .rh-seg button { padding: 0 10px; }
+}
+@media (max-width: 1120px) and (min-width: 901px) {
+  .rh-filters-inner { padding: 10px 14px 12px; gap: 8px; }
+  .rh-filters-title { display: none; }
+  .rh-search { flex: 0 1 140px; min-width: 112px; }
+  .rh-search .rh-flabel, .rh-search label { white-space: nowrap; }
+  .rh-filters .rh-seg button { padding: 0 6px; font-size: 13.5px; }
+  .rh-zip select { min-width: 84px; }
+  .rh-clear { padding: 0 9px; font-size: 13.5px; }
 }
 /* Phones: the header, filters and panel scroll away instead of covering the page; cards stack. */
 @media (max-width: 640px) {
@@ -286,9 +293,9 @@ a.rh-ext { color: ${C.navy}; }
 // The tabs in the navy header. The building page is opened from a building, not from a tab.
 export const PAGES = [
   { slug: "overview", label: "Where to Rent" },
+  { slug: "rentals", label: "Rentals" },
   { slug: "housing", label: "Housing Problems" },
   { slug: "crime", label: "Crime" },
-  { slug: "rentals", label: "Rentals" },
 ];
 const GIVEN_NAMES = ["ZIP", "BUILDING"];
 
@@ -346,14 +353,15 @@ export function PageShell({ current, filtersBar, panel, children, footer }) {
 // The filter bar on every page: "Filter this page", the ZIP menu, address search, and (where the page
 // counts rentals or housing problems) building size and the years switch, plus "Clear filters".
 // Clearing resets ZIP, size, years and the search box; maps then zoom back to all of Seattle.
-const SIZE_OPTIONS = [["", "All"], ["Houses (1 home)", "Houses"], ["Small buildings (2–19 homes)", "Small"], ["Large buildings (20+ homes)", "Large"]];
+const SIZE_OPTIONS = [["", "All"], ["Houses (1 home)", "Houses"], ["Small apartment buildings (2–19 homes)", "Small apartments"], ["Large apartment buildings (20+ homes)", "Large apartments"]];
 export function FilterBar({ givens, size = false, years = false, rent = false, extra = null }) {
   const zipG = useGiven("ZIP"), sizeG = useGiven("SIZE");
   const [yearsV, setYears] = useUrlState("years", "3");
   const [pickV, setPick] = useUrlState("pick", ""); // an item picked in a map's list (shared/ranked.jsx)
   const [maxrent, setMaxrent] = useUrlState("maxrent", "any"); // "Max rent" budget (shared/budget.jsx)
   const [searchKey, setSearchKey] = useState(0);
-  const sizeNow = SIZE_OPTIONS.find(([v]) => v && String(sizeG.value || "").includes(v.split(" (")[0]));
+  // the filter escapes spaces and brackets ("Large\ apartment\ …"): drop the backslashes to match
+  const sizeNow = SIZE_OPTIONS.find(([v]) => v && String(sizeG.value || "").replace(/\\/g, "").includes(v.split(" (")[0]));
   const anySet = !!(zipG.value || sizeG.value || yearsV !== "3" || pickV || (maxrent && maxrent !== "any"));
   const clear = () => { zipG.set(""); sizeG.set(""); setYears("3"); setPick(""); setMaxrent("any"); setSearchKey((k) => k + 1); };
   return (
@@ -389,9 +397,9 @@ export function FilterBar({ givens, size = false, years = false, rent = false, e
 }
 // The building size picked in the filter, as plain text ("Houses"), or null.
 export function selectedSize(givens) {
-  const v = String((givens && givens.SIZE) || "");
+  const v = String((givens && givens.SIZE) || "").replace(/\\/g, "");
   const hit = SIZE_OPTIONS.find(([o]) => o && v.includes(o.split(" (")[0]));
-  return hit ? hit[1].toLowerCase() === "houses" ? "houses" : `${hit[1].toLowerCase()} buildings` : null;
+  return hit ? hit[1].toLowerCase() === "houses" ? "houses" : `${hit[1].split(" ")[0].toLowerCase()} apartment buildings` : null;
 }
 
 // The ZIP menu (malloyyo's own control, restyled).

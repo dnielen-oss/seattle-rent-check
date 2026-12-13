@@ -219,11 +219,11 @@ source: rentals is rentals_table include {
     # drill { to=[building] }
     #" The building (normalized street address). Click it in a table to open the building's page.
     building is building_id
-    #" Building size group, from the building's total rental homes: Houses (1 home), Small buildings (2–19 homes) or Large buildings (20+ homes). Used by the size filter.
+    #" Building size group, from the building's total rental homes: Houses (1 home), Small apartment buildings (2–19 homes) or Large apartment buildings (20+ homes). Used by the size filter.
     building_size is
       pick 'Houses (1 home)' when coalesce(building_units, 1) <= 1
-      pick 'Small buildings (2–19 homes)' when building_units <= 19
-      else 'Large buildings (20+ homes)'
+      pick 'Small apartment buildings (2–19 homes)' when building_units <= 19
+      else 'Large apartment buildings (20+ homes)'
     #" True when at least one confirmed violation, in any year, is matched to this rental.
     has_violation is violations_all > 0
     #" True when at least one confirmed violation from the last 3 years is matched to this rental.

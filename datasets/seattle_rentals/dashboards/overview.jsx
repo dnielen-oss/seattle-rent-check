@@ -9,7 +9,7 @@ import { SafeMap, SEATTLE_BOUNDS, fitBounds, scale, gradient, fifths, stepScale,
 import { useBudget } from "./shared/budget.jsx";
 import { mostlyText, topType, topTypesLine } from "./shared/problems.jsx";
 import { SelectionPanel } from "./shared/selection.jsx";
-import { RankedList, usePick, boundsOf } from "./shared/ranked.jsx";
+import { usePick, boundsOf } from "./shared/ranked.jsx";
 
 // Main page: "Should I rent here?" (queries in overview.malloy). Written for renters skimming on a
 // phone: short sentences, the point first, details in "About this data" at the bottom.
@@ -19,7 +19,7 @@ import { RankedList, usePick, boundsOf } from "./shared/ranked.jsx";
 const CELL_LAT = 0.00225; // must match overview.malloy (about 250 m)
 const CELL_LON = 0.00333;
 const NONE = []; // a stable empty list
-const MAP_W = 640, MAP_H = 720; // the map card is taller than wide, like Seattle
+const MAP_W = 860, MAP_H = 720; // the map card is taller than wide, like Seattle
 
 // Map colors: soft purple shading for crime, strong green squares for housing problems.
 const CRIME_SCALE = scale(C.crimeLight, C.crimeDark);  // drawn at 35% so streets show through
@@ -42,8 +42,8 @@ function AtAGlance({ h, city, crime, cityAvg, zip, zipBeats, recent, rent, rentM
     const shareZ = k(h, "buildings_with_violation") / Number(h.building_count), shareS = k(city, "buildings_with_violation") / Number(city.building_count);
     const rateZ = vN / Number(h.unit_count), rateS = k(city, "violation_count") / Number(city.unit_count);
     const sizeZ = Number(h.unit_count) / Number(h.building_count), sizeS = Number(city.unit_count) / Number(city.building_count);
-    if (shareZ > shareS * 1.1 && rateZ <= rateS && sizeZ > sizeS * 1.5) mix = "Mostly large buildings here: more have a violation, fewer per home.";
-    else if (shareZ < shareS / 1.1 && rateZ >= rateS && sizeZ < sizeS / 1.5) mix = "Mostly houses and small buildings here: fewer have a violation, more per home.";
+    if (shareZ > shareS * 1.1 && rateZ <= rateS && sizeZ > sizeS * 1.5) mix = "Mostly large apartment buildings here: more have a violation, fewer per home.";
+    else if (shareZ < shareS / 1.1 && rateZ >= rateS && sizeZ < sizeS / 1.5) mix = "Mostly houses and small apartment buildings here: fewer have a violation, more per home.";
   }
   return (
     <div className="rh-tiles rh-tiles4">
@@ -247,22 +247,6 @@ function NeighborhoodMap({ givens, zip, zipBeats, beats, water, recent, cityAvg,
   };
   const card = hover ? cardFor(hover.id) : null;
 
-  // The ranked list next to the map, for the layer shown (same behavior as on the other pages).
-  let listLabel = "", listItems = [], listIsZip = false;
-  if (showRent) {
-    listLabel = "Highest typical rent"; listIsZip = true;
-    listItems = rents.filter((r) => !rentIsApprox(r.median_rent, r.rent_moe) && (zipHomes.get(r.zip) || 0) >= 500)
-      .sort((a, b) => b.median_rent - a.median_rent).slice(0, 5)
-      .map((r) => { const m = mostlyText(zipProbs, r.zip, housingKind); return { id: r.zip, title: r.zip, sub: `$${fmt(r.median_rent)} a month${m ? ` · ${kWord}s ${m}` : ""}` }; });
-  } else if (showCrime) {
-    listLabel = zip ? `Most ${crimeKind} crime around ${zip}` : `Most ${crimeKind} crime`;
-    listItems = [...beats].filter((b) => !zip || picked.has(b.beat)).sort((a, b) => Number(b[cField]) - Number(a[cField])).slice(0, 5)
-      .map((b) => ({ id: b.beat, title: b.area_name, sub: `${fmt(b[cField])} a year` }));
-  } else if (showHousing) {
-    listLabel = `Most ${kWord}s`; listIsZip = true;
-    listItems = [...rateBy.entries()].filter(([, v]) => v.rate != null).sort((a, b) => b[1].rate - a[1].rate).slice(0, 5)
-      .map(([z, v]) => { const m = mostlyText(zipProbs, z, housingKind); return { id: z, title: z, sub: `${fmt1(v.rate)} per 1,000 homes${m ? ` · ${m}` : ""}` }; });
-  }
   const flip = hover && hover.pos && hover.pos.x > hover.pos.w - 300;
   const mineRent = zip ? rentBy.get(zip) : null;
   // What the rent colors show (the rent card above has the number).
@@ -274,7 +258,7 @@ function NeighborhoodMap({ givens, zip, zipBeats, beats, water, recent, cityAvg,
     <section className="rh-card" id="map">
       <h3>{showRent ? "What does rent cost?" : "Where are crime and housing problems?"}</h3>
       <p className="rh-answer">{showRent ? rentAnswer : answer}</p>
-      <div style={{ display: "grid", gridTemplateColumns: `minmax(0, ${MAP_W}px) minmax(280px, 1fr)`, gap: 20, alignItems: "start" }}>
+      <div style={{ display: "grid", gridTemplateColumns: `minmax(0, 1fr) minmax(250px, 300px)`, gap: 20, alignItems: "start" }}>
         <div style={{ position: "relative" }} onMouseLeave={() => setHover(null)}>
           <SafeMap traces={traces} view={view} height={MAP_H} viewKey={`map-${zip || "all"}-${showRent ? "rent" : "near"}-${pick || "nopick"}-${cells.length ? "data" : "wait"}`}
                    ariaLabel={`Map of ${zip ? `ZIP ${zip}` : "Seattle"}: ${showRent ? "typical rent by ZIP code" : showCrime ? "crime by area" : "plain map"}${showDots ? ", with a dot for each rental property with a violation" : showGlow ? ", with a glow where complaints are" : ""}`}
@@ -351,12 +335,6 @@ function NeighborhoodMap({ givens, zip, zipBeats, beats, water, recent, cityAvg,
             {zip ? <Swatch color="transparent" border={C.picked} label={showRent ? `ZIP ${zip}` : `Areas around ${zip}`} /> : null}
             <Swatch color={C.water} label="Water" />
           </div>
-          {listItems.length ? (
-            <div>
-              <div className="rh-flabel">{listLabel}</div>
-              <RankedList label={listLabel} items={listItems} isZip={listIsZip} pick={pick} setPick={setPick} setFocus={setFocus} />
-            </div>
-          ) : null}
           <div className="rh-note" style={{ marginTop: 0 }}>Use + and − to zoom.</div>
         </div>
       </div>
@@ -426,7 +404,7 @@ function About({ dates }) {
           <><b>"Since 2003"</b> includes years before the city recorded landlord-tenant complaints (2016–2017), so older complaint counts are lower.</>,
           <><b>Per 1,000 homes</b> divides by the number of rental units, so big and small areas compare fairly.</>,
           <><b>Most common</b> on the violation cards follows the filters (ZIP code, building size, years). Shares are of all violations, including ones without a clear type.</>,
-          <><b>Building size</b>: houses have 1 rental home, small buildings 2–19, large buildings 20 or more. All registered rentals are homes.</>,
+          <><b>Building size</b>: houses have 1 rental home, small apartment buildings 2–19, large apartment buildings 20 or more. All registered rentals are homes.</>,
           <><b>Problem types</b> (heat, mold, pests…) are guessed from keywords. Complaint texts aren't shown because they can contain names. Each record links to the city's page.</>,
           <>No landlord, owner or tenant names are shown. About 3% of ZIP codes were missing and were filled in from nearby rentals.</>
         ] },
