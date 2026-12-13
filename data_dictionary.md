@@ -190,3 +190,13 @@ Pages round to one decimal ("0.7 miles"; under 0.05 shows "under 0.1 miles").
 
 From `building_units`, all homes registered at the address: `Houses (1 home)` (1 or unknown),
 `Small buildings (2–19 homes)`, `Large buildings (20+ homes)`. Used by the "Building size" filter.
+
+## crime_types.parquet: added columns (for "Which crimes went up or down?")
+
+| Column | Meaning |
+|---|---|
+| `offenses_last_12` | Crimes of this type in this beat in the last 12 complete months. |
+| `offenses_prev_12` | The same for the 12 months before those. |
+
+Model measures (rent_here.malloy, crime_types): `last_12_count`, `prev_12_count`, and `change_share`
+= (last 12 − previous 12) / previous 12.

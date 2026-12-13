@@ -1059,3 +1059,47 @@ With Max rent $2,000, the map still dims the 14 over-budget ZIP codes under the 
 **Checked:**
 - The main page at 1280 and 1024 px with 98101 and 98103, and the Crime page at 1024 and 600 px.
 - No console errors.
+
+## 48. More charts on the Explore pages; Rentals' size sections side by side
+
+All calculations are in the Malloy model. Each chart has a question heading, a one-sentence answer
+and hover details. The order stays: cards, the map, then details.
+
+**Housing Problems**, two new sections after "What problems are most common?":
+- **"When do heat problems happen?"** A column chart of heat & hot water complaints by month of the
+  year, all years together, with October–March darker.
+  - Model: `heat_by_month` (count and share of the year) and `heat_season` (the October–March share).
+  - Answer for Seattle: "72% … come in October–March. The most come in December."
+  - DuckDB: 72.5%, and December has 193, the most of any month.
+- **"Do problems differ by building size?"** A grid: problem type × Houses / Small / Large. Each cell is
+  the type's share of that size's complaints and violations, so each column adds up to 100%.
+  - Model: `problems_by_size_3y` / `_all`, share = count / `all(count, building_size)`.
+  - It follows the ZIP and Years filters. It ignores the size filter, because it compares sizes.
+  - "Other / not described" is left out.
+  - Answer: elevator & access is 8% in large buildings vs. 1% in houses. Eviction, notices & rent is
+    58% in houses vs. 45%. DuckDB: 8.3 / 0.6 and 57.6 / 44.6.
+- A dot plot was already on the page, so these use a column chart and a grid.
+
+**Crime**, a new section after "What kinds of crime are reported?":
+- **"Which crimes went up or down?"** Horizontal bars going right (up, dark plum) or left (down, light
+  plum) from zero.
+- Data: the last 12 complete months vs. the 12 before, by type.
+  - `crime_types` gains `offenses_last_12` and `offenses_prev_12` in the build.
+  - `change_share` is a model measure.
+- Shows the 12 most common types with at least 30 crimes in the earlier year, because small counts
+  swing too much.
+- Seattle: car theft −20% (4,734 vs. 5,908) fell the most. Theft from cars +4% rose the most.
+- Labels for drops sit just right of zero, so they never cover the type names.
+
+**Rentals:**
+- "What kinds of rental properties are there?" and "How many properties had a violation?" now share a
+  row (half width each). They stack at 900 px and under.
+- **"Do pricier areas have fewer problems?"** A scatter with one dot per ZIP (500+ rental homes):
+  typical rent vs. violations per 1,000 homes.
+  - ZIPs are labeled, approximate-rent ZIPs are hollow, and the picked ZIP is amber.
+  - Model: `rent_vs_violations` (rent joined to rentals by ZIP, the rates) and `rent_violation_link`
+    (the correlation, from averages).
+  - The answer puts the correlation in words: under 0.1 "no clear pattern", under 0.3 "weak", under
+    0.5 "moderate", else "clear". It always adds "Areas differ in many ways, so rent alone doesn't
+    explain it": no cause and effect.
+  - Seattle, last 3 years: 23 ZIPs. DuckDB `corr` = −0.21, so "a weak pattern … fewer".

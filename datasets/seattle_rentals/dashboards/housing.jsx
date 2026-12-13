@@ -55,6 +55,47 @@ const dotSpec = {
   ],
 };
 
+// When do heat problems happen? One column per month of the year (all years combined).
+const heatSpec = {
+  width: "container", height: 230,
+  autosize: { type: "fit", contains: "padding", resize: true },
+  config: chartConfig,
+  transform: [{ calculate: "['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][datum.month_num - 1]", as: "Month" }],
+  mark: { type: "bar", cornerRadiusTopLeft: 3, cornerRadiusTopRight: 3, color: C.complaint },
+  encoding: {
+    x: { field: "Month", type: "ordinal", sort: { field: "month_num" }, title: null, axis: { labelAngle: 0 } },
+    y: { field: "complaint_count", type: "quantitative", title: "Heat & hot water complaints", axis: { tickCount: 4 } },
+    color: { condition: { test: "indexof([10, 11, 12, 1, 2, 3], datum.month_num) >= 0", value: C.complaintText }, value: C.complaint },
+    tooltip: [{ field: "Month", title: "Month" }, { field: "complaint_count", title: "Complaints", format: "," },
+              { field: "share_of_year", title: "Share of the year", format: ".0%" }],
+  },
+};
+// Do problems differ by building size? Share of each size's problems, one cell per type and size.
+const SIZE_SHORT = "indexof(datum.building_size, 'Houses') === 0 ? 'Houses' : indexof(datum.building_size, 'Small') === 0 ? 'Small buildings' : 'Large buildings'";
+const sizeSpec = {
+  width: "container", height: 330,
+  autosize: { type: "fit", contains: "padding", resize: true },
+  config: chartConfig,
+  transform: [{ calculate: SIZE_SHORT, as: "Size" }],
+  encoding: {
+    x: { field: "Size", type: "nominal", sort: ["Houses", "Small buildings", "Large buildings"], title: null,
+         axis: { orient: "top", labelAngle: 0, labelFontSize: 12.5, labelColor: C.text, ticks: false, domain: false } },
+    y: { field: "problem", type: "nominal", sort: { op: "sum", field: "share", order: "descending" }, title: null,
+         axis: { labelLimit: 220, labelFontSize: 12.5, labelColor: C.text, ticks: false, domain: false } },
+  },
+  layer: [
+    { mark: { type: "rect", stroke: "#fff", strokeWidth: 2, cornerRadius: 3 },
+      encoding: {
+        color: { field: "share", type: "quantitative", scale: { range: [C.housingSoft, C.violation] }, legend: null },
+        tooltip: [{ field: "problem", title: "Problem" }, { field: "Size", title: "Size" },
+                  { field: "share", title: "Share of that size's problems", format: ".0%" }, { field: "records", title: "Records", format: "," }],
+      } },
+    { mark: { type: "text", fontSize: 12.5 },
+      encoding: { text: { field: "share", format: ".0%" },
+                  color: { condition: { test: "datum.share >= 0.25", value: "#fff" }, value: C.text } } },
+  ],
+};
+
 export default function Dashboard({ givens: rawGivens }) {
   // "Max rent": queries follow the ZIP codes within the budget (shared/budget.jsx).
   const budget = useBudget(rawGivens);
@@ -73,6 +114,20 @@ export default function Dashboard({ givens: rawGivens }) {
   const shapes = useRows("zip_shapes");
   const openQ = useRows("open_now", givens);
   const dates = useRows("housing_dates").rows[0];
+  const heat = useRows("heat_by_month", givens);
+  const heatSeason = useRows("heat_season", givens).rows[0];
+  const bySize = useRows(recent ? "problems_by_size_3y" : "problems_by_size_all", givens);
+  // The biggest gaps between houses and large buildings (shares come from the model).
+  const sizeGap = useMemo(() => {
+    const at = (sz, p) => { const r = bySize.rows.find((x) => String(x.building_size).startsWith(sz) && x.problem === p); return r ? Number(r.share) : 0; };
+    const probs = [...new Set(bySize.rows.map((r) => r.problem))];
+    const d = probs.map((p) => ({ p, h: at("Houses", p), l: at("Large", p) })).filter((x) => x.h || x.l);
+    if (!d.length) return null;
+    const big = [...d].sort((a, b) => (b.l - b.h) - (a.l - a.h))[0], house = [...d].sort((a, b) => (b.h - b.l) - (a.h - a.l))[0];
+    return { big, house };
+  }, [bySize.rows]);
+  const peak = heat.rows.length ? heat.rows.reduce((a, b) => (Number(b.complaint_count) > Number(a.complaint_count) ? b : a)) : null;
+  const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
   const open = openQ.rows[0];
   const where = zip ? `in ${zip}` : "in Seattle";
   const when = recent ? "Last 3 years" : "Since 2003";
@@ -127,7 +182,7 @@ export default function Dashboard({ givens: rawGivens }) {
         { text: "Check the cards and map.", target: "cards" },
         { text: "Then see the trend below.", target: "trend" },
       ]} />
-      <FriendlyError errors={[byYear.error, types.error, zips.error, shapes.error, openQ.error, zipProblems.error]} />
+      <FriendlyError errors={[byYear.error, types.error, zips.error, shapes.error, openQ.error, zipProblems.error, heat.error, bySize.error]} />
 
       <div className="rh-tiles" id="cards">
         <Tile q="Change in violations" color={C.violation}
@@ -195,6 +250,28 @@ export default function Dashboard({ givens: rawGivens }) {
         </p>
         <Chart rows={dots} spec={dotSpec} />
         <p className="rh-note">Each problem's share of all violations and of all complaints {where}. {when}.</p>
+      </section>
+
+      <section className="rh-card" id="heat">
+        <h3>When do heat problems happen?</h3>
+        <p className="rh-answer">
+          {heatSeason && peak && Number(heatSeason.complaint_count) > 0
+            ? <><b style={{ color: C.complaintText }}>{Math.round(100 * Number(heatSeason.cold_share))}%</b> of heat and hot water complaints come in October–March. The most come in {MONTH_NAMES[Number(peak.month_num) - 1]}.</>
+            : heat.loading ? "Loading…" : "Too few heat complaints here to show."}
+        </p>
+        <Chart rows={heat.rows} spec={heatSpec} />
+        <p className="rh-note">Heat and hot water complaints by month of the year, all years together{zip ? `, ${zip}` : ""}. Darker: October–March.</p>
+      </section>
+
+      <section className="rh-card" id="bysize">
+        <h3>Do problems differ by building size?</h3>
+        <p className="rh-answer">
+          {sizeGap
+            ? <><b>{sizeGap.big.p}</b> is a bigger share in large buildings ({Math.round(100 * sizeGap.big.l)}% vs. {Math.round(100 * sizeGap.big.h)}% in houses). <b>{sizeGap.house.p}</b> is a bigger share in houses ({Math.round(100 * sizeGap.house.h)}% vs. {Math.round(100 * sizeGap.house.l)}%).</>
+            : bySize.loading ? "Loading…" : "Too few records here to compare."}
+        </p>
+        <Chart rows={bySize.rows} spec={sizeSpec} />
+        <p className="rh-note">Each column adds up to 100%: the share of that size's complaints and violations by type {zip ? `in ${zip}` : "in Seattle"}, {when.toLowerCase()}. "Other / not described" is left out. This chart shows every size.</p>
       </section>
 
 

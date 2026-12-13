@@ -136,6 +136,7 @@ html, body { background: ${C.bg} !important; color: ${C.text}; margin: 0; }
 .rh-card { background: ${C.card}; border: 1px solid ${C.border}; border-radius: 10px; padding: 18px 20px; min-width: 0; }
 .rh-h2 { margin: 6px 0 -6px; font-size: 22px; font-weight: 700; color: ${C.navy}; }
 .rh-card h3 { margin: 0 0 4px; font-size: 18px; font-weight: 700; }
+.rh-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: stretch; }
 .rh-answer { margin: 0 0 12px; font-size: 15px; color: ${C.text}; line-height: 1.45; }
 .rh-note { margin: 8px 0 0; font-size: 13px; color: ${C.sub}; line-height: 1.45; }
 .rh-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 0; padding: 0; list-style: none; counter-reset: step; }
@@ -269,6 +270,7 @@ a.rh-ext { color: ${C.navy}; }
   .rh-sel-near-col { flex: 1 1 100%; padding-left: 0; border-left: 0; grid-template-columns: repeat(2, auto); justify-content: start; column-gap: 28px; }
   .rh-howto .rh-steps { flex-direction: column; gap: 6px; }
   .rh-tiles4 { grid-template-columns: 1fr 1fr; }
+  .rh-pair { grid-template-columns: minmax(0, 1fr); }
 }
 `;
 

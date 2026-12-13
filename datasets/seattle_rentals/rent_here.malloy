@@ -359,7 +359,7 @@ source: crime_types is crime_types_table include {
     crime_type
     #" Type of crime in plain words, e.g. Theft from cars, Burglary, Car theft, Fraud.
     plain_type
-  internal: type_row_id, offenses
+  internal: type_row_id, offenses, offenses_last_12, offenses_prev_12
 } extend {
   primary_key: type_row_id
   join_one: info is build_info on true
@@ -374,6 +374,13 @@ source: crime_types is crime_types_table include {
     type_count is offenses.sum()
     #" Reported crimes per year.
     type_per_year is offenses.sum() * 12 / max(info.crime_months)
+    #" Reported crimes in the last 12 complete months.
+    last_12_count is offenses_last_12.sum()
+    #" Reported crimes in the 12 months before those.
+    prev_12_count is offenses_prev_12.sum()
+    # percent
+    #" Change from the 12 months before to the last 12 months (0.1 = up 10%).
+    change_share is (offenses_last_12.sum() - offenses_prev_12.sum()) / nullif(offenses_prev_12.sum(), 0)
 }
 
 // ── rents ──────────────────────────────────────────────────────────────────────────────────

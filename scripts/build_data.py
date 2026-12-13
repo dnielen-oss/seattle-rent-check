@@ -306,7 +306,11 @@ def plain_type(d: str | None) -> str:
 types = con.sql(f"""
 SELECT CASE WHEN beat IS NULL OR beat IN ('', '-') THEN 'Unknown' ELSE beat END AS beat,
        CASE offense_category WHEN 'VIOLENT CRIME' THEN 'Violent' WHEN 'PROPERTY CRIME' THEN 'Property' ELSE 'Other' END AS crime_type,
-       nibrs_offense_code_description AS description, count(*)::INT AS offenses
+       nibrs_offense_code_description AS description, count(*)::INT AS offenses,
+       -- last 12 complete months and the 12 before, for "Which crimes went up or down?"
+       count(*) FILTER (WHERE CAST(offense_date AS DATE) >= DATE '{this_month}' - INTERVAL 12 MONTH)::INT AS offenses_last_12,
+       count(*) FILTER (WHERE CAST(offense_date AS DATE) >= DATE '{this_month}' - INTERVAL 24 MONTH
+                          AND CAST(offense_date AS DATE) < DATE '{this_month}' - INTERVAL 12 MONTH)::INT AS offenses_prev_12
 FROM '{RAW}/crime.parquet'
 WHERE CAST(offense_date AS DATE) >= DATE '{first_month}' AND CAST(offense_date AS DATE) < DATE '{this_month}'
   AND coalesce(nibrs_offense_code_description, '') <> 'Not Reportable to NIBRS'
@@ -315,7 +319,9 @@ types["plain_type"] = types["description"].map(plain_type)
 con.register("types_df", types)
 con.sql("""CREATE TABLE crime_types AS
 SELECT row_number() OVER (ORDER BY beat, crime_type, plain_type)::INT AS type_row_id, * FROM (
-  SELECT beat, crime_type, plain_type, sum(offenses)::INT AS offenses FROM types_df GROUP BY ALL)""")
+  SELECT beat, crime_type, plain_type, sum(offenses)::INT AS offenses,
+         sum(offenses_last_12)::INT AS offenses_last_12, sum(offenses_prev_12)::INT AS offenses_prev_12
+  FROM types_df GROUP BY ALL)""")
 con.sql("""
 CREATE TABLE zip_beats AS
 -- A beat counts for a ZIP only if it holds at least 5% of the ZIP's rentals or 10 rentals, whichever is

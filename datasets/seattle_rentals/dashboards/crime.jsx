@@ -56,6 +56,34 @@ const gridSpec = (width) => ({
   ],
 });
 
+// Which crimes went up or down? Bars go right (up) or left (down) from zero.
+const changeSpec = {
+  width: "container", height: 360,
+  autosize: { type: "fit", contains: "padding", resize: true },
+  config: chartConfig,
+  transform: [{ calculate: "datum.change_share > 0 ? 'Up' : 'Down'", as: "Way" },
+              { calculate: "(datum.change_share > 0 ? '+' : '') + format(datum.change_share, '.0%')", as: "Label" },
+              { calculate: "max(datum.change_share, 0)", as: "LabelX" }],
+  encoding: {
+    y: { field: "plain_type", type: "nominal", sort: { field: "change_share", order: "descending" }, title: null,
+         axis: { labelLimit: 200, labelFontSize: 12.5, labelColor: C.text, ticks: false, domain: false } },
+  },
+  layer: [
+    { mark: { type: "bar", cornerRadiusEnd: 3, height: { band: 0.7 } },
+      encoding: {
+        x: { field: "change_share", type: "quantitative", title: "Change from the 12 months before", axis: { format: "+.0%", tickCount: 5, grid: true } },
+        color: { field: "Way", type: "nominal", scale: { domain: ["Up", "Down"], range: [C.violent, C.property] }, legend: null },
+        tooltip: [{ field: "plain_type", title: "Crime" }, { field: "Label", title: "Change" },
+                  { field: "last_12_count", title: "Last 12 months", format: "," }, { field: "prev_12_count", title: "12 months before", format: "," }],
+      } },
+    // One label layer (filtered layers would break the sort): a rise's label at the bar's end, a
+    // drop's label just right of zero, clear of the crime names on the left.
+    { mark: { type: "text", align: "left", dx: 4, fontSize: 12, color: C.text },
+      encoding: { x: { field: "LabelX", type: "quantitative" }, text: { field: "Label" } } },
+    { mark: { type: "rule", color: C.text, strokeWidth: 1 }, encoding: { x: { datum: 0 }, y: null } },
+  ],
+};
+
 export default function Dashboard({ givens: rawGivens }) {
   // "Max rent": queries follow the ZIP codes within the budget (shared/budget.jsx).
   const budget = useBudget(rawGivens);
@@ -70,6 +98,10 @@ export default function Dashboard({ givens: rawGivens }) {
   const zipAreas = useRows("zip_areas", givens);
   const kinds = useRows("crime_kinds", givens);
   const dates = useRows("crime_dates").rows[0];
+  const changes = useRows("crime_changes", givens);
+  const upMost = changes.rows.length ? changes.rows.reduce((a, b) => (Number(b.change_share) > Number(a.change_share) ? b : a)) : null;
+  const downMost = changes.rows.length ? changes.rows.reduce((a, b) => (Number(b.change_share) < Number(a.change_share) ? b : a)) : null;
+  const pct = (r) => Math.round(100 * Math.abs(Number(r.change_share)));
   const card = cards.rows[0];
   const field = kind === "violent" ? "violent_per_year" : "property_per_year";
 
@@ -237,6 +269,18 @@ export default function Dashboard({ givens: rawGivens }) {
         </div>
         <PlotlyBox data={tree} layout={{}} height={440} ariaLabel="Treemap of reported crimes by type" />
         <p className="rh-note">Each box shows one type of crime, sized by crimes a year. Hover for the share of all crimes.</p>
+      </section>
+
+      <section className="rh-card" id="changes">
+        <h3>Which crimes went up or down?</h3>
+        <p className="rh-answer">
+          {upMost && downMost
+            ? <>{Number(downMost.change_share) < 0 ? <><b style={{ color: C.propertyText }}>{downMost.plain_type}</b> fell the most ({pct(downMost)}% down). </> : null}
+                {Number(upMost.change_share) > 0 ? <><b style={{ color: C.violent }}>{upMost.plain_type}</b> rose the most ({pct(upMost)}% up).</> : null}</>
+            : changes.loading ? "Loading…" : "Too few crimes here to compare."}
+        </p>
+        <Chart rows={changes.rows} spec={changeSpec} />
+        <p className="rh-note">The last 12 complete months vs. the 12 before{zip ? `, in the areas around ${zip}` : ""}. The 12 most common types with at least 30 crimes in the earlier year.</p>
       </section>
 
       <section className="rh-card rh-about">

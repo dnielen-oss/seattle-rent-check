@@ -106,3 +106,45 @@ query: budget_shapes is zips -> {
 
 // Schools per ZIP code (selection panel, property page) and every school (map layer).
 query: nearby_schools is schools -> { group_by: zip; aggregate: school_count, public_count, private_count }
+
+// ── When do heat problems happen? Heat & hot water complaints by month of the year (all years) ──
+query: heat_by_month is sel_rentals -> {
+  where: matched.record.record_kind = 'Complaint' and matched.record.problem_type = 'Heat & hot water'
+  group_by: month_num is month(matched.record.opened_date)
+  aggregate:
+    complaint_count
+    # percent
+    share_of_year is complaint_count / all(complaint_count)
+  order_by: month_num
+}
+// The cold months' share (October–March), for the chart's answer.
+query: heat_season is sel_rentals -> {
+  where: matched.record.record_kind = 'Complaint' and matched.record.problem_type = 'Heat & hot water'
+  aggregate:
+    complaint_count
+    # percent
+    cold_share is count(matched.record.record_id) { where: month(matched.record.opened_date) = 10 | 11 | 12 | 1 | 2 | 3 }
+      / nullif(count(matched.record.record_id), 0)
+}
+
+// ── Do problems differ by building size? Each type's share of a size's described problems ─────
+// Every size (not the size filter), with the ZIP filter. Complaints and violations together;
+// "Other / not described" is left out, so shares are of the problems with a known type.
+query: problems_by_size_3y is rentals -> {
+  where: zip ~ $ZIP, matched.record.record_id is not null and matched.record.is_last_3_years
+    and matched.record.problem_type != 'Other / not described'
+  group_by: building_size, problem is matched.record.problem_type
+  aggregate:
+    records is count(matched.record.record_id)
+    # percent
+    share is count(matched.record.record_id) / all(count(matched.record.record_id), building_size)
+}
+query: problems_by_size_all is rentals -> {
+  where: zip ~ $ZIP, matched.record.record_id is not null
+    and matched.record.problem_type != 'Other / not described'
+  group_by: building_size, problem is matched.record.problem_type
+  aggregate:
+    records is count(matched.record.record_id)
+    # percent
+    share is count(matched.record.record_id) / all(count(matched.record.record_id), building_size)
+}

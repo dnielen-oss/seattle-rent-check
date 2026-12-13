@@ -56,6 +56,28 @@ const lollipopSpec = {
   ],
 };
 
+// Do pricier areas have fewer problems? One dot per ZIP: typical rent vs violations per 1,000 homes.
+const scatterSpec = {
+  width: "container", height: 380,
+  autosize: { type: "fit", contains: "padding", resize: true },
+  config: chartConfig,
+  encoding: {
+    x: { field: "median_rent", type: "quantitative", title: "Typical rent a month", scale: { zero: false, nice: true }, axis: { format: "$,.0f", tickCount: 6 } },
+    y: { field: "rate", type: "quantitative", title: "Violations per 1,000 homes", scale: { zero: true }, axis: { tickCount: 5 } },
+    tooltip: [{ field: "zip", title: "ZIP" }, { field: "median_rent", title: "Typical rent", format: "$,.0f" },
+              { field: "Rent", title: "Rent estimate" }, { field: "rate", title: "Violations per 1,000 homes", format: ".1f" },
+              { field: "unit_count", title: "Rental homes", format: "," }],
+  },
+  transform: [{ calculate: "datum.rent_approx ? 'Approximate (wide margin)' : 'Solid'", as: "Rent" }],
+  layer: [
+    { transform: [{ filter: "!datum.rent_approx" }], mark: { type: "point", filled: true, size: 110, opacity: 0.9 },
+      encoding: { color: { condition: { test: "datum.picked", value: C.picked }, value: C.violation } } },
+    { transform: [{ filter: "datum.rent_approx" }], mark: { type: "point", filled: false, size: 110, strokeWidth: 2 },
+      encoding: { color: { condition: { test: "datum.picked", value: C.picked }, value: C.violation } } },
+    { mark: { type: "text", dy: -11, fontSize: 11, color: C.sub }, encoding: { text: { field: "zip" } } },
+  ],
+};
+
 export default function Dashboard({ givens: rawGivens }) {
   // "Max rent": queries follow the ZIP codes within the budget (shared/budget.jsx).
   const budget = useBudget(rawGivens);
@@ -76,6 +98,15 @@ export default function Dashboard({ givens: rawGivens }) {
   const zipProblems = useRows(years === "3" ? "zip_problems_3y" : "zip_problems_all", givens);
   const mostly = (z) => mostlyText(zipProblems.rows, z, "violation");
   const where = zip ? `in ${zip}` : "in Seattle";
+  // Rent vs violations per ZIP, and how closely they go together (both from the model).
+  const rv = useRows("rent_vs_violations", givens);
+  const link = useRows("rent_violation_link", givens).rows[0];
+  const rvRows = useMemo(() => rv.rows.map((r) => ({ ...r, rate: Number(recent ? r.per_1000_3y : r.per_1000_all), picked: r.zip === zip })), [rv.rows, recent, zip]);
+  const rLink = link ? Number(recent ? link.r_3y : link.r_all) : null;
+  const strength = rLink == null || Number.isNaN(rLink) ? null : Math.abs(rLink) < 0.1 ? "none" : Math.abs(rLink) < 0.3 ? "weak" : Math.abs(rLink) < 0.5 ? "moderate" : "clear";
+  const linkWords = strength == null ? null : strength === "none"
+    ? <>No clear pattern: ZIP codes with higher rent have about as many violations per 1,000 homes as cheaper ones.</>
+    : <>A {strength} pattern: ZIP codes with higher rent tend to have {rLink < 0 ? "fewer" : "more"} violations per 1,000 homes, with many exceptions. Areas differ in many ways, so rent alone doesn't explain it.</>;
 
   // Building sizes.
   const rows = sizes.rows.map((r) => ({ size: r.size, order: Number(r.size_order), buildings: Number(r.buildings), homes: Number(r.homes_total),
@@ -192,6 +223,7 @@ export default function Dashboard({ givens: rawGivens }) {
         </div>
       </section>
 
+      <div className="rh-pair">
       <section className="rh-card" id="kinds">
         <h3>What kinds of rental properties are there?</h3>
         <p className="rh-answer">
@@ -200,8 +232,6 @@ export default function Dashboard({ givens: rawGivens }) {
         <Chart rows={shareRows} spec={shareSpec} />
         <p className="rh-note">Each pair of bars shows one size group: its share of rental properties and its share of rental homes {where}.</p>
       </section>
-
-
       <section className="rh-card" id="bysize">
         <h3>How many properties had a violation?</h3>
         <p className="rh-answer">
@@ -209,6 +239,16 @@ export default function Dashboard({ givens: rawGivens }) {
         </p>
         <Chart rows={lolli} spec={lollipopSpec} />
         <p className="rh-note">Out of 100 properties of each size {where}. {recent ? "Last 3 years" : "Since 2003"}.</p>
+      </section>
+      </div>
+
+      <section className="rh-card" id="rentvsviol">
+        <h3>Do pricier areas have fewer problems?</h3>
+        <p className="rh-answer">
+          {linkWords || (rvRows.length ? "Loading…" : "Loading…")}
+        </p>
+        <Chart rows={rvRows} spec={scatterSpec} />
+        <p className="rh-note">One dot per ZIP code with {fmt(500)}+ rental homes. Hollow dots: approximate rent (wide margin). {recent ? "Last 3 years" : "Since 2003"}.</p>
       </section>
 
       <section className="rh-card rh-about">

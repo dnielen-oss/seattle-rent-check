@@ -93,3 +93,13 @@ query: budget_shapes is zips -> {
 
 // Schools per ZIP code (selection panel, property page) and every school (map layer).
 query: nearby_schools is schools -> { group_by: zip; aggregate: school_count, public_count, private_count }
+
+// ── Which crimes went up or down? Last 12 complete months vs the 12 before, by type ───────────
+// The 12 most common types with at least 30 crimes in the 12 months before (fewer swing too much).
+query: crime_changes is sel_types -> {
+  group_by: crime_type, plain_type
+  aggregate: last_12_count, prev_12_count, change_share
+  having: prev_12_count >= 30
+  order_by: prev_12_count desc
+  limit: 12
+}

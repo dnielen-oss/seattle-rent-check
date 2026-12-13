@@ -115,3 +115,32 @@ query: budget_shapes is zips -> {
 
 // Schools per ZIP code (selection panel, property page) and every school (map layer).
 query: nearby_schools is schools -> { group_by: zip; aggregate: school_count, public_count, private_count }
+
+// ── Do pricier areas have fewer problems? Typical rent vs violations per 1,000 homes, per ZIP ──
+// Every ZIP with 500+ rental homes (as on the maps), with the size filter. Approximate rent = margin
+// of error over 10% of the rent (the pages' rule).
+source: rentals_rent is rentals extend { join_one: zip_rent is rents with zip }
+query: rent_vs_violations is rentals_rent -> {
+  where: zip is not null, building_size ~ $SIZE, zip_rent.median_rent is not null
+  group_by:
+    zip
+    median_rent is zip_rent.median_rent
+    rent_moe is zip_rent.rent_moe
+    rent_approx is zip_rent.rent_moe > 0.1 * zip_rent.median_rent
+  aggregate:
+    unit_count, violation_count_3y, violation_count
+    per_1000_3y is violation_count_3y * 1000 / nullif(unit_count, 0)
+    per_1000_all is violation_count * 1000 / nullif(unit_count, 0)
+  having: unit_count >= 500
+}
+// How closely the two go together across those ZIPs: the correlation (-1 to 1), for the answer.
+query: rent_violation_link is rent_vs_violations -> {
+  aggregate:
+    zips is count()
+    r_3y is (avg(median_rent * per_1000_3y) - avg(median_rent) * avg(per_1000_3y))
+      / nullif(sqrt((avg(median_rent * median_rent) - avg(median_rent) * avg(median_rent))
+                  * (avg(per_1000_3y * per_1000_3y) - avg(per_1000_3y) * avg(per_1000_3y))), 0)
+    r_all is (avg(median_rent * per_1000_all) - avg(median_rent) * avg(per_1000_all))
+      / nullif(sqrt((avg(median_rent * median_rent) - avg(median_rent) * avg(median_rent))
+                  * (avg(per_1000_all * per_1000_all) - avg(per_1000_all) * avg(per_1000_all))), 0)
+}
