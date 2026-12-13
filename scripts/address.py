@@ -24,6 +24,7 @@ def normalize(addr: str | None, keep_unit: bool = False) -> str | None:
     if not isinstance(addr, str) or not addr.strip():
         return None
     a = addr.upper().replace(".", " ").replace(",", " ")
+    a = re.sub(r"\([^)]*\)?", " ", a)                 # notes in brackets: "(BASEMENT)", "(#505)"
     unit = UNIT_RE.search(a)
     a = UNIT_RE.sub(" ", a)
     toks = a.split()
@@ -35,7 +36,8 @@ def normalize(addr: str | None, keep_unit: bool = False) -> str | None:
         toks[0] = m.group(1)
     if not keep_unit and len(toks) > 2 and toks[0].isdigit():
         t = toks[1]
-        if (len(t) == 1 and t.isalpha() and t not in DIR_ABBR) or t == "1/2":
+        mlk = t == "M" and toks[2] == "L"            # "M L KING JR WAY" is a street name, not unit M
+        if ((len(t) == 1 and t.isalpha() and t not in DIR_ABBR) or t == "1/2") and not mlk:
             toks.pop(1)
     out = " ".join(toks)
     if keep_unit and unit:
@@ -44,6 +46,8 @@ def normalize(addr: str | None, keep_unit: bool = False) -> str | None:
 
 
 if __name__ == "__main__":
+    # Made-up examples (no real unit addresses in the repository, DECISIONS.md #53).
     for s in ["100 C EXAMPLE AVE E", "200 A E EXAMPLE ST", "300 #10 EXAMPLE AVE W", "400 16th AVE S",
-              "2801 WESTERN AVE", "116 STEWART ST", "500-510 E Example Street Unit 1", "600 29th Avenue South"]:
+              "2801 WESTERN AVE", "116 STEWART ST", "500-510 E Example Street Unit 1", "600 29th Avenue South",
+              "700 M L KING JR WAY S", "800 (#12) EXAMPLE AVE S", "900 Unit 2 (basement)"]:
         print(f"{s!r:40} -> {normalize(s, True)!r:32} | {normalize(s)!r}")

@@ -116,7 +116,8 @@ con.sql(f"""
 CREATE TABLE beats_raw AS SELECT beat, sector, first_precinct, geom FROM ST_Read('{RAW}/spd_beats.geojson')""")
 con.sql(f"""
 CREATE TABLE r AS
-SELECT x.permitnum, x.originaladdress1 address, norm_addr(x.originaladdress1) addr_key,
+-- address shown on pages = the building's normalized address: unit numbers and letters removed (#53)
+SELECT x.permitnum, coalesce(norm_addr(x.originaladdress1), x.originaladdress1) address, norm_addr(x.originaladdress1) addr_key,
        CASE WHEN x.originalzip ~ '^981[0-9][0-9]$' THEN x.originalzip END AS zip_reported,
        TRY_CAST(x.rentalhousingunits AS INT) units,
        TRY_CAST(x.registereddate AS DATE) registered_date, TRY_CAST(x.expiresdate AS DATE) expires_date,
@@ -174,7 +175,7 @@ SELECT h.recordnum AS record_id,
        opened_date::DATE AS opened_date, last_inspection_date::DATE AS last_inspection_date,
        lastinspresult AS last_inspection_result,
        statuscurrent AS status,
-       originaladdress1 AS address, zip, zip_source, lat, lon, b.beat,
+       coalesce(addr_key, originaladdress1) AS address, zip, zip_source, lat, lon, b.beat,  -- no unit numbers (#53)
        '{RECORD_URL}' || h.recordnum AS record_url
 FROM hr h
 LEFT JOIN beats_raw b ON ST_Contains(b.geom, ST_Point(h.lon, h.lat))
