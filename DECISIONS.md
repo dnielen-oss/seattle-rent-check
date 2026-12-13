@@ -1237,3 +1237,29 @@ size grid, "Where do Seattle's renters live?") ignore it.
   per 1,000 homes) and Seattle (5.9) match DuckDB. With no size picked, the map is unchanged.
 - Scratch files: none were committed. The tracked scripts are the build, the site bundler and the
   early analysis scripts cited in FEASIBILITY.md.
+
+## 53. No unit numbers in addresses; history rewritten before going public
+
+**Why.** Before making the repository public, a scan of the whole history found addresses with an
+apartment unit: 11 rental registrations ("… Unit 406 …", "… Apt B …") and one complaint ("Unit 3
+(basement)"). Seattle also writes units as a letter after the house number ("1002 A N 105TH ST"),
+thousands of times. The city publishes these, but a complaint or violation listed under one unit
+points to one household: the same reason tenant-written descriptions are left out. The site compares
+buildings, so it never needs the unit.
+
+- **Build.** The address shown for a rental or a housing record is now the building's normalized
+  address (`scripts/address.py`): unit numbers ("#12", "UNIT 3", "APT B", "STE 2"), unit letters and
+  "1/2" after the house number, and notes in brackets are removed. Units merge into their building on
+  property pages, as they already did for matching and grouping (`building_id`).
+- **Two normalizer fixes:** notes in brackets ("(#505)") left "( )" in the key, so one address didn't
+  match its records (4 links added); and "M L KING JR WAY" lost its "M" as if it were a unit letter
+  (92 registrations now show the right street). No link between a rental and a record was lost;
+  buildings went from 25,609 to 25,608.
+- **Example addresses** in `scripts/address.py` and FEASIBILITY.md are now made up.
+- **History.** Every commit was rewritten (`git filter-branch`) so that no earlier data file or text
+  file contains a unit number, then force-pushed. A rescan of all 46 data-file versions and every text
+  file found no unit numbers, tokens, keys, passwords, .env files, or emails other than the GitHub
+  no-reply address.
+- **Commit IDs changed.** Every commit got a new ID on 2026-12-13. No document cites a commit ID; any
+  ID written down elsewhere before that date (for example a75cb70, 05fc580, a914836) no longer exists.
+  Use the commit message or date to find the new one (`git log --grep`).
