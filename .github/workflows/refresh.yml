@@ -1,0 +1,130 @@
+# Automatic data refresh (DECISIONS.md #54).
+#
+# Daily: download code complaints and violations, rental registrations and crime (Seattle Open Data),
+# rebuild data/*.parquet and the site in docs/, check them, and commit. The live site reads data/ from
+# this repository, so a commit updates it.
+# Monthly (the first run of each month, or "refresh_all" on a manual run): also download the rarely
+# changing sources: Census rent and population, school layers, ZIP and police area shapes,
+# neighborhood names and OpenStreetMap supermarkets. Between monthly downloads they are kept in the
+# Actions cache.
+# If a download fails, an expected column is missing or a table is much smaller than last time, the run
+# stops before committing and the live site keeps the previous data. The reason is in the run log.
+
+name: Refresh data
+
+on:
+  schedule:
+    - cron: "17 11 * * *"   # 11:17 UTC = 3:17 AM in Seattle (4:17 AM in summer)
+  workflow_dispatch:
+    inputs:
+      refresh_all:
+        description: "Also download the monthly sources now (rent, population, schools, shapes, supermarkets)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-data
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      SOCRATA_APP_TOKEN: ${{ secrets.SOCRATA_APP_TOKEN }}
+      MALLOYYO_NO_UPDATE_CHECK: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "lts/*"
+
+      - name: Install tools
+        run: |
+          pip install -r requirements.txt
+          npm ci || npm install
+          npm install -g @malloydata/malloyyo@0.2.81
+          python -c "import duckdb; duckdb.sql('INSTALL spatial')"
+
+      - name: Month
+        id: month
+        run: echo "key=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+
+      # The rarely changing raw files, kept between runs. A new month misses this key, so the first run
+      # of the month downloads them again (and saves them under the new key if the run succeeds).
+      - name: Restore monthly sources
+        id: monthly
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            data/raw/spd_beats.geojson
+            data/raw/nma_nhoods_sub.geojson
+            data/raw/kc_zipcodes.geojson
+            data/raw/acsdt5y2024-b25064.dat
+            data/raw/tl_2020_53_tabblock20.zip
+            data/raw/schools_public.geojson
+            data/raw/schools_charter.geojson
+            data/raw/schools_private.geojson
+            data/raw/osm_supermarkets.json
+          key: raw-monthly-${{ steps.month.outputs.key }}
+
+      - name: Download monthly sources
+        if: steps.monthly.outputs.cache-hit != 'true' || inputs.refresh_all
+        working-directory: scripts
+        run: python 03_fetch_raw.py beats rents population schools supermarkets
+
+      - name: Download daily sources (violations, rentals, crime)
+        working-directory: scripts
+        run: |
+          if [ -z "$SOCRATA_APP_TOKEN" ]; then echo "::warning::SOCRATA_APP_TOKEN is not set; downloads may be throttled"; fi
+          python 03_fetch_raw.py violations rentals crime
+
+      - name: Check downloads
+        run: python scripts/check_data.py raw
+
+      - name: Build data
+        working-directory: scripts
+        run: python build_data.py
+
+      - name: Check built data against the last commit
+        run: python scripts/check_data.py built
+
+      - name: Build site
+        run: |
+          python scripts/bundle_site.py --data-url "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/data" --out docs
+          touch docs/.nojekyll
+          (cd datasets/seattle_rentals && malloyyo lint)
+
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/*.parquet docs
+          if git diff --cached --quiet; then echo "No changes."; exit 0; fi
+          git commit -m "Data refresh $(date -u +%Y-%m-%d)"
+          git push
+
+      - name: Save monthly sources
+        if: steps.monthly.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            data/raw/spd_beats.geojson
+            data/raw/nma_nhoods_sub.geojson
+            data/raw/kc_zipcodes.geojson
+            data/raw/acsdt5y2024-b25064.dat
+            data/raw/tl_2020_53_tabblock20.zip
+            data/raw/schools_public.geojson
+            data/raw/schools_charter.geojson
+            data/raw/schools_private.geojson
+            data/raw/osm_supermarkets.json
+          key: raw-monthly-${{ steps.month.outputs.key }}
