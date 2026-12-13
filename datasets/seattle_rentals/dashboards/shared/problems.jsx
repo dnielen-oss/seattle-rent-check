@@ -1,34 +1,41 @@
 // Most common housing problem types per ZIP code (main page list, Housing page map hover).
-// Rows come from the zip_problems_3y / zip_problems_all queries: zip, problem, violation_count,
-// complaint_count. Problem types are keyword guesses, so the pages call them approximate.
+// Rows come from the zip_problems_3y / zip_problems_all queries (zip_problem_types_* in givens.malloy).
+// Problem types are keyword guesses, so the pages call them approximate.
 import React from "react";
 import { C, fmt, plural } from "./ui.jsx";
 
-export const MIN_RECORDS = 10; // fewer records in the period: "Too few records to compare."
-const OTHER = "Other / not described";
+// The model (zip_problem_types_3y / _all in givens.malloy) ranks the types in each ZIP and in Seattle,
+// gives each one's share of the ZIP's (and Seattle's) records, and says whether the ZIP has the 10
+// records it needs ("enough_*"). "Other / not described" is never ranked (is_described = false).
+export const MIN_RECORDS = 10; // for the text only: the rule lives in the model
+const num = (x) => Number(x) || 0;
 
 // kind: "violation" or "complaint". Returns { total, top: [{ problem, count, share, cityShare, ratio }] }
 // or { total, top: null } when the ZIP has too few records.
 export function topProblems(rows, zip, kind, n = 3) {
-  const field = kind === "complaint" ? "complaint_count" : "violation_count";
-  let cityTotal = 0, total = 0;
-  const city = new Map(), here = new Map();
-  for (const r of rows) {
-    const c = Number(r[field]) || 0;
-    cityTotal += c;
-    city.set(r.problem, (city.get(r.problem) || 0) + c);
-    if (r.zip === zip) { total += c; here.set(r.problem, (here.get(r.problem) || 0) + c); }
-  }
-  if (total < MIN_RECORDS) return { total, top: null };
-  const top = [...here.entries()]
-    .filter(([p, c]) => p !== OTHER && c > 0)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, n)
-    .map(([problem, count]) => {
-      const share = count / total, cityShare = cityTotal ? (city.get(problem) || 0) / cityTotal : 0;
-      return { problem, count, share, cityShare, ratio: cityShare ? share / cityShare : null };
-    });
+  const k = kind === "complaint" ? "complaint" : "violation";
+  const here = rows.filter((r) => r.zip === zip);
+  const total = here.length ? num(here[0][`zip_${k}s`]) : 0;
+  if (!here.length || !here[0][`enough_${k}s`]) return { total, top: null };
+  const top = here
+    .filter((r) => r.is_described && num(r[`${k}_count`]) > 0 && num(r[`${k}_rank`]) <= n)
+    .sort((a, b) => num(a[`${k}_rank`]) - num(b[`${k}_rank`]))
+    .map((r) => ({ problem: r.problem, count: num(r[`${k}_count`]), share: num(r[`${k}_share`]),
+      cityShare: num(r[`city_${k}_share`]), ratio: r[`${k}_vs_seattle`] == null ? null : Number(r[`${k}_vs_seattle`]) }));
   return { total, top };
+}
+
+// Seattle's most common types (zip = null), from the same rows' Seattle columns.
+function topSeattle(rows, kind, n) {
+  const k = kind === "complaint" ? "complaint" : "violation";
+  const total = rows.length ? num(rows[0][`city_${k}s`]) : 0;
+  if (total < MIN_RECORDS) return { total, top: null };
+  const seen = new Map();
+  for (const r of rows) {
+    if (r.is_described && num(r[`city_type_${k}s`]) > 0 && num(r[`city_${k}_rank`]) <= n && !seen.has(r.problem))
+      seen.set(r.problem, { problem: r.problem, count: num(r[`city_type_${k}s`]), share: num(r[`city_${k}_share`]), rank: num(r[`city_${k}_rank`]) });
+  }
+  return { total, top: [...seen.values()].sort((a, b) => a.rank - b.rank) };
 }
 
 // "2× the Seattle share", "about the Seattle share", "half the Seattle share".
@@ -84,8 +91,7 @@ export function ProblemList({ rows, zip, kind, when, loading }) {
 // Seattle when zip is null. Shares are of all records of that kind (as on the Housing page).
 export function topTypesLine(rows, zip, kind) {
   if (!rows || !rows.length) return "";
-  const rs = zip ? rows : rows.map((r) => ({ ...r, zip: "Seattle" }));
-  const { top } = topProblems(rs, zip || "Seattle", kind, 2);
+  const { top } = zip ? topProblems(rows, zip, kind, 2) : topSeattle(rows, kind, 2);
   if (!top) return "Too few records to say which type is most common.";
   if (!top.length) return "";
   const pct = (t) => `${t.problem} (${Math.round(100 * t.share)}%)`;

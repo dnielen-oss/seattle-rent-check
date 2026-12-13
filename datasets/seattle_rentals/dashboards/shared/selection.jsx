@@ -8,17 +8,14 @@
 // rent or problem types here: the cards show those (DECISIONS.md #36). Queries: panel_* in each page's .malloy (DECISIONS.md #33).
 import React, { useState } from "react";
 import { useQuery } from "@malloyyo/dashboard";
-import { C, fmt, plural, selectedZip, rounded, average, milesText } from "./ui.jsx";
+import { C, fmt, plural, selectedZip, rounded, milesText } from "./ui.jsx";
 import { usePick } from "./ranked.jsx";
 
-export const MIN_HOMES = 500; // ZIPs with fewer rental homes get "Not enough data"
+// Ratings are 0 (much lower) ... 4 (much higher) from the model: zip_crime.violent_rating /
+// property_rating and zip_housing_ratings.violation_rating (null = fewer than 500 rental homes).
 export const STEPS = ["Much lower", "Lower", "About average", "Higher", "Much higher"];
 const STEP_SHORT = ["Much lower", "Lower", "Average", "Higher", "Much higher"];
-// Which of five equal groups a value falls in among the ZIPs (0 = much lower ... 4 = much higher).
-export function fifth(values, mine) {
-  const below = values.filter((v) => v < mine).length;
-  return Math.min(4, Math.floor((5 * below) / values.length));
-}
+const step = (v) => (v == null ? null : Number(v));
 export const isZipId = (id) => /^\d{5}$/.test(String(id || ""));
 // Zillow's rental search for one ZIP code ("_rb" = search by place), e.g. /homes/for_rent/98103_rb/.
 // "14 schools (9 public, 5 private)" for a ZIP code, from the nearby_schools query.
@@ -75,25 +72,21 @@ export function SelectionPanel({ givens, fallbackZip = null, budgetLine = null }
   } else { title = "Seattle"; sub = "Pick a ZIP code above to compare it with Seattle."; }
 
   // ── ratings (ZIP) ──
-  const crime = rows(crimeQ), okCrime = crime.filter((r) => Number(r.rental_homes) >= MIN_HOMES);
-  const mineC = zip ? okCrime.find((r) => r.zip === zip) : null;
-  const crimeStep = (k) => (mineC ? fifth(okCrime.map((r) => Number(r[`${k}_per_1000`])), Number(mineC[`${k}_per_1000`])) : null);
-  const hous = rows(housingQ).filter((r) => Number(r.unit_count) >= MIN_HOMES)
-    .map((r) => ({ zip: r.zip, rate: (1000 * Number(r.violation_count_3y)) / Number(r.unit_count) }));
-  const mineH = zip ? hous.find((r) => r.zip === zip) : null;
-  const violStep = mineH ? fifth(hous.map((r) => r.rate), mineH.rate) : null;
+  const mineC = zip ? rows(crimeQ).find((r) => r.zip === zip && r.is_rated) : null;
+  const crimeStep = (k) => (mineC ? step(mineC[`${k}_rating`]) : null);
+  const mineH = zip ? rows(housingQ).find((r) => r.zip === zip) : null;
+  const violStep = mineH ? step(mineH.violation_rating) : null;
   const visitorNote = zip && mineC && Number(mineC.visitor_areas) > 0;
 
   // ── rent ──
 
 
   // ── a police area ──
-  const areas = rows(areasQ);
-  const areaAvg = (k) => average(areas.map((a) => a[`${k}_per_year`]));
-  const cityRate = info && areas.length
-    ? (1000 * areas.reduce((s, a) => s + Number(a.violent_per_year) + Number(a.property_per_year), 0)) / Number(info.seattle_population_2020) : null;
-  const areaRate = area && Number(area.population) > 0 ? (1000 * (Number(area.violent_per_year) + Number(area.property_per_year))) / Number(area.population) : null;
-  const areaBusy = area && Number(area.population) < 6000 && areaRate != null && cityRate != null && areaRate > 2 * cityRate;
+  // All from area_crime: the Seattle averages, crime per resident and the workers-and-visitors flag.
+  const areaAvg = (k) => (area ? area[`seattle_avg_${k}`] : null);
+  const cityRate = area ? area.seattle_crimes_per_1000 : null;
+  const areaRate = area && Number(area.population) > 0 ? area.crimes_per_1000 : null;
+  const areaBusy = area && area.is_visitor_area;
 
 
   const ratingsLoading = crimeQ.loading || housingQ.loading || !rows(crimeQ).length || !rows(housingQ).length;

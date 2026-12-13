@@ -3,7 +3,31 @@
 // "Should I Rent Here? Seattle": registered rentals, housing complaints and violations at
 // their addresses, and reported crime in the police beats around them.
 //
-// Built from seven Parquet files (see data_dictionary.md). Key rules, explained in DECISIONS.md:
+// HOW THE MODEL IS ORGANIZED
+//   Base sources, one per Parquet file (storage.malloy), each with a #" description and the raw
+//   columns kept internal:
+//     build_info · beats (police areas) · housing_records · rentals · crime · crime_types · zips ·
+//     rents · schools
+//   Derived sources, defined here in Malloy from the base sources (no Parquet file of their own):
+//     zip_beats   which police areas count for a ZIP code (the 5% rule)
+//     area_crime  one row per police area: crime a year, residents, crime per resident, the
+//                 workers-and-visitors rule, and the five map groups
+//     zip_crime   one row per ZIP code: crime around it, and its crime ratings
+//   Filter-dependent sources (they follow the Building size filter) are in givens.malloy:
+//     zip_housing_ratings · zip_problem_types_3y / _all
+//
+// WHAT THE DATA BUILD (scripts/build_data.py) STILL DOES, because it needs maps or outside files:
+//   - matching housing records to rentals by address or the same map point (rental_records)
+//   - placing rentals, records and schools in a police area and a ZIP shape (point in polygon),
+//     and filling missing ZIPs from the nearest rentals
+//   - police area names (Neighborhood Map Atlas overlap) and populations (2020 Census blocks)
+//   - each ZIP's main neighborhoods (Neighborhood Map Atlas, by rental homes)
+//   - problem_type keyword guesses, and plain crime type names
+//   - straight-line distance to the nearest supermarket (OpenStreetMap)
+//   - crime counts for the last 12 months and the 12 before (crime_types)
+// Everything else (rates, shares, ratings, groups, notes) is defined in this model.
+//
+// Built from Parquet files (see data_dictionary.md). Key rules, explained in DECISIONS.md:
 //   - A VIOLATION is the city's own finding (record type Case). A COMPLAINT is a request someone
 //     filed: an allegation or a question. Never add the two together as "violations".
 //   - Housing records are counted DISTINCT (count(record_id)). Registrations at the same building
@@ -181,22 +205,18 @@ source: rentals is rentals_table include {
     lon
     #" SPD beat the rental is in.
     beat
-    #" Complaints at this rental's address or parcel, all years. Repeats across registrations of one building: never sum it.
-    complaints_all
-    #" Confirmed violations at this rental's address or parcel, all years. Repeats across registrations of one building: never sum it.
-    violations_all
-    #" Complaints opened in the last 3 years at this address or parcel. Never sum it.
-    complaints_3y
-    #" Confirmed violations opened in the last 3 years at this address or parcel. Never sum it.
-    violations_3y
     #" Date of the most recent complaint at this address or parcel.
     last_complaint_date
     #" Date of the most recent confirmed violation at this address or parcel.
     last_violation_date
     #" The registration's page on the city's permit portal.
     record_url
-    #" Straight-line miles from this property (all its registrations) to the nearest supermarket (OpenStreetMap, shop=supermarket, stores outside the city included).
+    #" Straight-line miles from this property (all its registrations) to the nearest supermarket (OpenStreetMap, shop=supermarket, stores outside the city included). Computed in the data build (haversine distance from the property's average point).
     supermarket_miles
+  // Per-registration copies of the address's record counts, built for the has_violation flags.
+  // They repeat across the registrations of one building, so summing them double counts: use the
+  // distinct measures (violation_count, ...) instead.
+  internal: complaints_all, violations_all, complaints_3y, violations_3y
 } extend {
   primary_key: permit_id
   join_one: beat_info is beats with beat
@@ -248,18 +268,22 @@ source: rentals is rentals_table include {
     #" Distinct confirmed violations at these rentals opened in the last 3 years.
     violation_count_3y is count(matched.record.record_id) { where: matched.record.record_kind = 'Violation' and matched.record.is_last_3_years }
 
-    # number="0.00"
-    #" Complaints (all years) per 10 rental units.
-    complaints_per_10_units is complaint_count * 10 / nullif(unit_count, 0)
-    # number="0.00"
-    #" Confirmed violations (all years) per 10 rental units.
-    violations_per_10_units is violation_count * 10 / nullif(unit_count, 0)
-    # number="0.00"
-    #" Complaints from the last 3 years per 10 rental units.
-    complaints_3y_per_10_units is complaint_count_3y * 10 / nullif(unit_count, 0)
-    # number="0.00"
-    #" Confirmed violations from the last 3 years per 10 rental units.
-    violations_3y_per_10_units is violation_count_3y * 10 / nullif(unit_count, 0)
+    // Rates per 1,000 rental homes, so big and small areas compare fairly (the pages' unit).
+    # number="0.0"
+    #" Confirmed violations (all years) per 1,000 rental homes.
+    violations_per_1000_homes is violation_count * 1000 / nullif(unit_count, 0)
+    # number="0.0"
+    #" Confirmed violations from the last 3 years per 1,000 rental homes. The violations rating ranks ZIP codes by this.
+    violations_3y_per_1000_homes is violation_count_3y * 1000 / nullif(unit_count, 0)
+    # number="0.0"
+    #" Complaints (all years) per 1,000 rental homes.
+    complaints_per_1000_homes is complaint_count * 1000 / nullif(unit_count, 0)
+    # number="0.0"
+    #" Complaints from the last 3 years per 1,000 rental homes.
+    complaints_3y_per_1000_homes is complaint_count_3y * 1000 / nullif(unit_count, 0)
+    # number="0.0"
+    #" Average rental homes per property (building). Houses count as 1.
+    homes_per_property is unit_count / nullif(building_count, 0)
 
     #" Rentals (registrations) with at least one confirmed violation, any year.
     rentals_with_violation is count() { where: violations_all > 0 }
@@ -270,6 +294,45 @@ source: rentals is rentals_table include {
     # percent
     #" Share of buildings with at least one confirmed violation, any year.
     building_violation_share is buildings_with_violation / nullif(building_count, 0)
+    # percent
+    #" Share of buildings with at least one confirmed violation opened in the last 3 years.
+    building_violation_share_3y is buildings_with_violation_3y / nullif(building_count, 0)
+}
+
+// ── zip_beats (derived): which police areas count for a ZIP code ───────────────────────────
+// A police area counts for a ZIP if it holds at least 5% of the ZIP's rentals, or 10 rentals if
+// that is fewer (DECISIONS.md #32), so a stray rental (a ZIP typo, a building on the line) doesn't
+// pull in an area. These are the areas behind the ZIP filter's crime numbers, the crime ratings and
+// the outlines on the maps.
+source: zip_beats_base is rentals -> {
+  where: zip is not null
+  group_by: zip, beat
+  aggregate:
+    rentals is count()
+    units is units.sum()
+    buildings is count(building_id)
+    zip_rentals is all(count(), zip)
+    zip_homes is all(unit_count, zip)
+} -> {
+  where: beat is not null and rentals >= least(0.05 * zip_rentals, 10)
+  select: zip, beat, rentals, units, buildings, zip_homes
+}
+#" Police areas (beats) counted for each ZIP code: an area holding at least 5% of the ZIP's rentals, or 10 rentals if that is fewer. Defined in the model from rentals.
+#(agent) A ZIP code's crime is the crime in these whole areas, which reach beyond the ZIP's lines. Say "in the areas around this ZIP", not "in this ZIP".
+source: zip_beats is zip_beats_base include {
+  public:
+    #" 5-digit ZIP code.
+    zip
+    #" Police beat code (pages show area_name instead).
+    beat
+    #" Registered rentals of this ZIP in this area.
+    rentals
+    #" Rental homes of this ZIP in this area.
+    units
+    #" Rental buildings of this ZIP in this area.
+    buildings
+    #" Rental homes in the whole ZIP (every area). Ratings need 500 or more.
+    zip_homes
 }
 
 // ── crime ──────────────────────────────────────────────────────────────────────────────────
@@ -295,12 +358,7 @@ source: crime is crime_table include {
   join_one: beat_info is beats with beat
   // ZIP codes whose rentals are in this beat (zip_beats). A beat can belong to several ZIPs;
   // counts stay correct because offenses.sum() counts each crime row once.
-  join_many: zips is zip_beats_table include {
-    public:
-      #" A ZIP code with rentals in this beat.
-      zip
-    internal: *
-  } on zips.beat = beat
+  join_many: zips is zip_beats on zips.beat = beat
 
   public dimension:
     #" Calendar year of the offense month.
@@ -328,8 +386,87 @@ source: crime is crime_table include {
     property_per_year is property_count * 12 / max(info.crime_months)
 }
 
+// ── area_crime (derived): one row per police area ───────────────────────────────────────────
+// Crime a year and residents for each area; Seattle's crime per resident; the workers-and-visitors
+// rule; and the five equal map groups. Water areas are included (is_water_beat) but left out of
+// the groups and the Seattle averages.
+source: area_crime_base is crime -> {
+  where: beat_info.beat is not null
+  group_by:
+    beat
+    area_name is beat_info.area_name
+    population is beat_info.population_2020
+    is_water_beat is beat_info.is_water_beat
+    shape_geojson is beat_info.shape_geojson
+  aggregate: violent_per_year, property_per_year
+} -> {
+  // Seattle's crime per resident: every area with residents (as the 2020 Census counts them).
+  group_by: beat, area_name, population, is_water_beat, shape_geojson, violent_per_year, property_per_year
+  aggregate:
+    seattle_rate is all(sum(violent_per_year + property_per_year) { where: population > 0 })
+      / all(sum(population) { where: population > 0 })
+} -> {
+  group_by: beat, area_name, population, is_water_beat, shape_geojson, violent_per_year, property_per_year, seattle_rate
+  aggregate: land_areas is all(count(), is_water_beat)
+  calculate:
+    violent_rank is rank() { partition_by: is_water_beat; order_by: violent_per_year asc }
+    property_rank is rank() { partition_by: is_water_beat; order_by: property_per_year asc }
+} -> {
+  select: beat, area_name, population, is_water_beat, shape_geojson, violent_per_year, property_per_year, seattle_rate,
+    // Five equal groups of land areas (0 = much lower ... 4 = much higher), as on the ratings.
+    violent_group is pick null when is_water_beat else least(4, floor(5 * (violent_rank - 1) / land_areas))
+    property_group is pick null when is_water_beat else least(4, floor(5 * (property_rank - 1) / land_areas))
+}
+#" Police areas (beats), one row each, with crime a year, residents, crime per resident and the workers-and-visitors flag. Defined in the model from crime and beats.
+#(agent) Crime per resident is high where few people live but many work or visit (is_visitor_area): downtown, SODO, the Industrial District, Georgetown. Say so whenever you compare such an area per resident.
+#(agent) Leave water areas (is_water_beat) out of rankings and averages; they have almost no rentals.
+source: area_crime is area_crime_base include {
+  public:
+    #" Police beat code (pages show area_name instead).
+    beat
+    #" Plain name: the neighborhood(s) the area covers.
+    area_name
+    #" Census 2020 residents of the area.
+    population
+    #" True for the water areas (Harbor Unit H1-H3 and 99).
+    is_water_beat
+    #" Outline as GeoJSON text, for maps.
+    shape_geojson
+    #" Reported violent crimes a year (36 months / 3).
+    violent_per_year
+    #" Reported property crimes a year.
+    property_per_year
+    #" Which of five equal groups of land areas the violent crime falls in: 0 much lower, 1 lower, 2 about average, 3 higher, 4 much higher. Map colors.
+    violent_group
+    #" The same five groups for property crime.
+    property_group
+  internal: seattle_rate
+} extend {
+  primary_key: beat
+
+  public dimension:
+    #" Violent and property crimes a year per 1,000 residents. Very high where few people live (see is_visitor_area).
+    crimes_per_1000 is 1000 * (violent_per_year + property_per_year) / nullif(population, 0)
+    #" Seattle's violent and property crimes a year per 1,000 residents (all areas with residents).
+    seattle_crimes_per_1000 is 1000 * seattle_rate
+    #" A work-and-visit area: fewer than 6,000 residents and more than twice Seattle's crime per resident. Crime per resident overstates the risk there; pages add a note.
+    is_visitor_area is population > 0 and population < 6000 and (violent_per_year + property_per_year) / population > 2 * seattle_rate
+
+  public measure:
+    #" Number of police areas.
+    area_count is count()
+    # number="#,##0"
+    #" Violent crimes a year in the average area. Use with where: not is_water_beat for "the Seattle average".
+    avg_violent_per_area is violent_per_year.avg()
+    # number="#,##0"
+    #" Property crimes a year in the average area. Use with where: not is_water_beat.
+    avg_property_per_area is property_per_year.avg()
+}
+
 // ── zips ───────────────────────────────────────────────────────────────────────────────────
-#" Seattle ZIP codes that have rentals, with their outline (King County GIS, large water bodies removed), for maps.
+#" Seattle ZIP codes that have rentals, with their outline (King County GIS, large water bodies removed), main neighborhoods and typical distance to a supermarket.
+#(agent) supermarket_miles is a straight-line distance computed in the data build, not a walking or driving distance, and it says nothing about the store's quality or prices. Show it only when supermarket_properties >= 10.
+#(agent) neighborhoods names where most of the ZIP's rental homes are (Neighborhood Map Atlas); it is a label, not the ZIP's exact area.
 source: zips is zips_table include {
   public:
     #" 5-digit ZIP code.
@@ -340,7 +477,7 @@ source: zips is zips_table include {
     shape_geojson
     #" Main neighborhoods: up to 3 Neighborhood Map Atlas names holding the most of the ZIP's rental homes (5%+ each).
     neighborhoods
-    #" Typical straight-line miles to the nearest supermarket: the middle value (median) across the ZIP's rental properties.
+    #" Typical straight-line miles to the nearest supermarket: the middle value (median) across the ZIP's rental properties. Computed in the data build from rentals.supermarket_miles.
     supermarket_miles
     #" Rental properties behind supermarket_miles. Pages show the distance only for 10 or more.
     supermarket_properties
@@ -363,12 +500,7 @@ source: crime_types is crime_types_table include {
 } extend {
   primary_key: type_row_id
   join_one: info is build_info on true
-  join_many: zips is zip_beats_table include {
-    public:
-      #" A ZIP code with rentals in this beat.
-      zip
-    internal: *
-  } on zips.beat = beat
+  join_many: zips is zip_beats on zips.beat = beat
   public measure:
     #" Number of reported crimes.
     type_count is offenses.sum()
@@ -384,9 +516,24 @@ source: crime_types is crime_types_table include {
 }
 
 // ── rents ──────────────────────────────────────────────────────────────────────────────────
+// The five equal rent groups (map colors) rank the ZIP codes whose rent is not approximate.
+source: rents_base is rents_table -> {
+  group_by: zip, median_rent, rent_moe
+    rent_is_approximate is rent_moe > 0.1 * median_rent
+  aggregate: solid_zips is all(count(), rent_is_approximate)
+} -> {
+  group_by: zip, median_rent, rent_moe, rent_is_approximate, solid_zips
+  calculate: rent_rank is rank() { partition_by: rent_is_approximate; order_by: median_rent asc }
+} -> {
+  select: zip, median_rent, rent_moe, rent_is_approximate,
+    rent_group is pick null when rent_is_approximate else least(4, floor(5 * (rent_rank - 1) / solid_zips))
+}
 #" Median gross rent by ZIP code (Census ACS 5-year estimates, table B25064, by ZCTA): what renters pay a month, including utilities.
-#(agent) An average of the 5 survey years (see build_info.rent_years), in that last year's dollars, for all renters (not only people who just moved). ZCTAs closely match ZIP codes.
-source: rents is rents_table include {
+#(agent) Rent is known per ZIP code, never per property: a property's "typical rent" is its ZIP's. Don't present it as what a given apartment costs.
+#(agent) An average of the 5 survey years (see build_info.rent_years), in that last year's dollars, for all renters (not only people who just moved), so new leases usually cost more. ZCTAs closely match ZIP codes.
+#(agent) When rent_is_approximate, show the margin (± rent_moe) and leave the ZIP out of rent rankings and groups.
+#(agent) The "Max rent" filter on the pages keeps the ZIP codes with median_rent at or under the visitor's budget.
+source: rents is rents_base include {
   public:
     #" 5-digit ZIP code (Census ZCTA).
     zip
@@ -394,59 +541,81 @@ source: rents is rents_table include {
     median_rent
     #" Margin of error (90%), dollars. Large for small ZIP codes.
     rent_moe
+    #" True when the margin of error is more than 10% of the rent: shown as approximate, gray on rent maps, not ranked.
+    rent_is_approximate
+    #" Which of five equal groups of ZIP codes the rent falls in (0 lowest ... 4 highest), among ZIPs whose rent isn't approximate. Map colors.
+    rent_group
 } extend {
   primary_key: zip
 }
 
-// ── zip_crime ──────────────────────────────────────────────────────────────────────────────
-#" Crime around each ZIP code, for the ZIP ratings: the police beats that hold the ZIP's rentals (the
-#" same beats as the ZIP filter), counted two ways. Built by scripts/build_data.py.
-#(agent) Population is the Census 2020 count (blocks assigned to the beat holding their inside point), for whole beats, not only the ZIP's part.
-source: zip_crime is zip_crime_table include {
+// ── zip_crime (derived): crime around each ZIP code, and its crime ratings ───────────────────
+// The areas counted for the ZIP (zip_beats), counted two ways: crimes a year in the average one
+// of those areas, and crimes a year per 1,000 residents of those areas. Ratings rank the ZIP codes
+// with 500+ rental homes by crime per resident into five equal groups.
+source: zip_crime_base is zip_beats extend { join_one: area is area_crime with beat } -> {
+  group_by: zip
+  aggregate:
+    rental_homes is max(zip_homes)
+    areas is count()
+    population is area.population.sum()
+    visitor_areas is count() { where: area.is_visitor_area }
+    violent_per_area is round(area.violent_per_year.avg(), 1)
+    property_per_area is round(area.property_per_year.avg(), 1)
+    violent_per_1000 is round(1000 * area.violent_per_year.sum() / area.population.sum(), 2)
+    property_per_1000 is round(1000 * area.property_per_year.sum() / area.population.sum(), 2)
+} -> {
+  group_by: zip, rental_homes, areas, population, visitor_areas, violent_per_area, property_per_area, violent_per_1000, property_per_1000
+    is_rated is rental_homes >= 500
+  aggregate: rated_zips is all(count(), is_rated)
+} -> {
+  group_by: zip, rental_homes, areas, population, visitor_areas, violent_per_area, property_per_area, violent_per_1000, property_per_1000, is_rated, rated_zips
+  calculate:
+    violent_rank is rank() { partition_by: is_rated; order_by: violent_per_1000 asc }
+    property_rank is rank() { partition_by: is_rated; order_by: property_per_1000 asc }
+} -> {
+  select: zip, rental_homes, areas, population, visitor_areas, violent_per_area, property_per_area, violent_per_1000, property_per_1000, is_rated,
+    violent_rating is pick least(4, floor(5 * (violent_rank - 1) / rated_zips)) when is_rated else null
+    property_rating is pick least(4, floor(5 * (property_rank - 1) / rated_zips)) when is_rated else null
+}
+#" Crime around each ZIP code (the police areas counted for it in zip_beats), and its violent and property crime ratings. Defined in the model.
+#(agent) Ratings compare ZIP codes with each other, not properties: 0 much lower, 1 lower, 2 about average, 3 higher, 4 much higher than the other ZIP codes with 500+ rental homes. Null means not enough data. Never add ratings into one score.
+#(agent) Population is the Census 2020 count for the whole areas, not only the ZIP's part. When visitor_areas > 0, say that many people work in or visit the area, so crime per resident runs high.
+source: zip_crime is zip_crime_base include {
   public:
     #" 5-digit ZIP code.
     zip
     #" Registered rental homes in the ZIP. Ratings need 500 or more.
     rental_homes
-    #" Number of police beats counted for the ZIP: at least 5% of its rentals or 10 rentals, whichever is smaller.
+    #" Number of police areas counted for the ZIP.
     areas
-    #" Census 2020 population of those beats.
+    #" Census 2020 residents of those areas.
     population
-    #" How many of those beats are work-and-visit areas: under 6,000 residents and more than twice Seattle's crime per resident.
+    #" How many of those areas are work-and-visit areas (area_crime.is_visitor_area).
     visitor_areas
-    #" Violent crimes a year in the average one of those beats.
+    #" Violent crimes a year in the average one of those areas.
     violent_per_area
-    #" Property crimes a year in the average one of those beats.
+    #" Property crimes a year in the average one of those areas.
     property_per_area
-    #" Violent crimes a year per 1,000 residents of those beats.
+    #" Violent crimes a year per 1,000 residents of those areas.
     violent_per_1000
-    #" Property crimes a year per 1,000 residents of those beats.
+    #" Property crimes a year per 1,000 residents of those areas.
     property_per_1000
+    #" True when the ZIP has 500+ rental homes, so it gets ratings.
+    is_rated
+    #" Violent crime rating among ZIP codes with 500+ rental homes: 0 much lower, 1 lower, 2 about average, 3 higher, 4 much higher. Null: not enough data.
+    violent_rating
+    #" Property crime rating, the same five steps.
+    property_rating
 } extend {
   primary_key: zip
-}
-
-// ── zip_beats ──────────────────────────────────────────────────────────────────────────────
-#" Police beats counted for each ZIP code: a beat holding at least 5% of the ZIP's rentals, or 10
-#" rentals if that is fewer. Used for the ZIP filter's crime numbers, ratings and outlines.
-source: zip_beats is zip_beats_table include {
-  public:
-    #" 5-digit ZIP code.
-    zip
-    #" Police beat code (pages show area_name instead).
-    beat
-    #" Registered rentals of this ZIP in this beat.
-    rentals
-    #" Rental homes of this ZIP in this beat.
-    units
-    #" Rental buildings of this ZIP in this beat.
-    buildings
 }
 
 // ── schools ────────────────────────────────────────────────────────────────────────────────
 #" Schools in Seattle (City of Seattle GIS): Seattle Public Schools buildings in use, public charter
 #" schools, and private schools. Counts and locations only: no names, ratings or scores.
-#(agent) ZIP is the King County ZIP shape the school sits in. Public counts include charter schools.
+#(agent) ZIP is the King County ZIP shape the school sits in (placed in the data build). Public counts include charter schools.
+#(agent) School counts say how many schools are nearby, not how good they are: the data has no ratings, scores or attendance areas.
 source: schools is schools_table include {
   public:
     #" Public (Seattle Public Schools), Charter (public charter) or Private.

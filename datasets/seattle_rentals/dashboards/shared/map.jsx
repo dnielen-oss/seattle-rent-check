@@ -217,18 +217,18 @@ export function Legend({ light, dark, left, right, width = 260, background }) {
 }
 
 // ── Five clear steps instead of a smooth color ramp ─────────────────────────────────────────
-// The same five equal groups as the ZIP ratings: each value is ranked against all the others
-// (police areas for crime, ZIP codes for rent) and put in one fifth.
+// The same five equal groups as the ZIP ratings. The model ranks each value against all the others
+// (area_crime.violent_group / property_group, rents.rent_group); groupRanges only finds each group's
+// lowest and highest value for the legend.
 export const STEP_NAMES = ["Much lower", "Lower", "About average", "Higher", "Much higher"];
-export function fifths(values) {
-  const vals = values.map(Number).filter((v) => !Number.isNaN(v));
-  const groupOf = (v) => (vals.length ? Math.min(4, Math.floor((5 * vals.filter((x) => x < Number(v)).length) / vals.length)) : null);
+export function groupRanges(rows, valueField, groupField) {
   const ranges = STEP_NAMES.map(() => null);
-  for (const v of vals) {
-    const g = groupOf(v);
+  for (const r of rows) {
+    const g = r[groupField], v = Number(r[valueField]);
+    if (g == null || Number.isNaN(v)) continue;
     ranges[g] = ranges[g] ? [Math.min(ranges[g][0], v), Math.max(ranges[g][1], v)] : [v, v];
   }
-  return { groupOf, ranges };
+  return ranges;
 }
 // Plotly colorscale for z = group index 0..4 (zmin 0, zmax 4): one flat color per step.
 export const stepScale = (colors) => colors.map((c, i) => [i / 4, c]);

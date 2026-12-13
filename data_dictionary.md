@@ -41,7 +41,7 @@ they can contain names and unit numbers). Every record keeps a link to the city'
 | `last_complaint_date`, `last_violation_date` | Most recent matched record of each kind. |
 | `record_url` | The registration's page on the city's permit portal. |
 
-## housing_records.parquet: one row per housing complaint or violation (45,263)
+## housing_records.parquet: one row per housing complaint or violation (45,262)
 
 Filtered from all code complaints and violations (FEASIBILITY.md section 2): any record typed
 LandLord/Tenant; Emergency records not about trees, construction, vacant buildings or land use; Unfit
@@ -93,17 +93,6 @@ Building orders; plus untyped records whose description mentions a housing probl
 | `area_name` | Plain name from the neighborhood(s) the beat covers most (Neighborhood Map Atlas), e.g. `Downtown / International District`; `Water` for water beats. Pages show this, never the beat code. Made by `scripts/area_names.py`. |
 | `population_2020` | 2020 Census population: King County blocks whose inside point lies in the beat. All 55 beats hold 753,574 people (2% above Seattle's official 737,015: a few beats reach past the city line). |
 
-## zip_beats.parquet: ZIP code to beat lookup (103 rows)
-
-| Column | Meaning |
-|---|---|
-| `zip`, `beat` | A beat counted for that ZIP: it holds at least 5% of the ZIP's rentals, or 10 rentals if that is fewer. |
-| `rentals`, `units`, `buildings` | How many rentals, rental homes and rental buildings of that ZIP are in that beat. |
-
-A ZIP's crime numbers, ratings and amber outlines cover these beats. Beats don't follow ZIP lines, so
-this reaches beyond the ZIP itself. The 5% rule keeps stray rentals (a ZIP typo, a building on the
-line) from pulling in a far-away beat (DECISIONS.md #32).
-
 ## build_info.parquet: one row
 
 `built_on`, `crime_first_month`, `crime_last_month`, `crime_months` (36: "per year" = total × 12 ÷ this), `housing_newest_record`, `rentals_newest_registration`,
@@ -136,21 +125,9 @@ line) from pulling in a far-away beat (DECISIONS.md #32).
 | `median_rent` | Median gross rent, dollars a month, ACS 2020–2024: half of renters pay more, half less, including utilities. All renters, not only recent movers. |
 | `rent_moe` | 90% margin of error, dollars. Large for small ZIP codes (98164: ±397). |
 
-Rent is per ZIP code, never per building. Pages call it "typical rent".
-
-## zip_crime.parquet: crime around each ZIP code, for the ratings (30 ZIP codes)
-
-| Column | Meaning |
-|---|---|
-| `zip` | 5-digit ZIP code. |
-| `rental_homes` | Registered rental homes in the ZIP (all of them, from rentals). Ratings need 500 or more. |
-| `areas` | Number of beats counted for the ZIP (zip_beats, the 5% rule). |
-| `population` | 2020 Census population of those beats (whole beats). |
-| `visitor_areas` | How many of those beats are work-and-visit areas: under 6,000 residents and more than twice Seattle's crime per resident. 1 or more = the "workers and visitors" note on the crime ratings (98101, 98104, 98121, 98108 today). |
-| `violent_per_area`, `property_per_area` | Crimes a year in the average one of those beats (rating method a). |
-| `violent_per_1000`, `property_per_1000` | Crimes a year per 1,000 residents of those beats (method b, used on the page). |
-
-The page ranks the 23 ZIP codes with 500+ rental homes into five equal groups (DECISIONS.md #28).
+Rent is per ZIP code, never per building. Pages call it "typical rent". The model adds
+`rent_is_approximate` (margin over 10% of the rent: 98134, 98136, 98164, 98178) and `rent_group`
+(0–4, five equal groups of the other 26 ZIP codes, for the map colors).
 
 ## schools.parquet: schools in Seattle (187)
 
@@ -200,3 +177,23 @@ From `building_units`, all homes registered at the address: `Houses (1 home)` (1
 
 Model measures (rent_here.malloy, crime_types): `last_12_count`, `prev_12_count`, and `change_share`
 = (last 12 − previous 12) / previous 12.
+
+## Model sources: defined in Malloy, not stored as files (DECISIONS.md #51)
+
+These used to be Parquet files (`zip_beats`, `zip_crime`) or JavaScript on the pages. They are now
+sources in `datasets/seattle_rentals/rent_here.malloy` and `givens.malloy`, built from the files above
+every time they are queried, so each rule is written once.
+
+| Source | One row per | Built from | What it adds |
+|---|---|---|---|
+| `zip_beats` | ZIP code × police area (103) | rentals | The 5% rule: an area counts for a ZIP when it holds 5% of the ZIP's rentals, or 10 rentals if that is fewer. `rentals`, `units`, `buildings`, `zip_homes`. |
+| `area_crime` | police area (55) | crime, beats | `violent_per_year`, `property_per_year`, `population`, `crimes_per_1000`, `seattle_crimes_per_1000` (all crime ÷ all residents of areas with residents: 56.8), `is_visitor_area` (under 6,000 residents and over twice Seattle's rate: K1–K3, M1–M3, O1–O3), `violent_group` / `property_group` (0–4 among the 51 land areas, for map colors). Measures `avg_violent_per_area`, `avg_property_per_area` (the "Seattle average"). |
+| `zip_crime` | ZIP code (30) | zip_beats, area_crime | `rental_homes`, `areas`, `population`, `visitor_areas`, `violent_per_area`, `property_per_area`, `violent_per_1000`, `property_per_1000`, `is_rated` (500+ rental homes: 23 ZIP codes), `violent_rating`, `property_rating` (0 much lower … 4 much higher, five equal groups of rated ZIP codes; null = not rated). |
+| `rents` | ZIP code (30) | rents.parquet | `rent_is_approximate`, `rent_group` (see above). |
+| `zip_housing_ratings` | ZIP code | rentals, with the Building size filter | Counts, `violations_per_1000_3y` / `_all`, `complaints_per_1000_3y` / `_all`, `is_rated` (500+ rental homes), `violation_rating` (0–4 by violations per 1,000 homes in the last 3 years). |
+| `zip_problem_types_3y`, `zip_problem_types_all` | ZIP code × problem type | rentals → records, with the Building size filter | Counts, the ZIP's and Seattle's totals, shares, ranks in the ZIP and in Seattle ("Other / not described" is never ranked), `*_vs_seattle` (the ZIP's share over Seattle's), `enough_*` (10+ records of that kind). |
+
+Still made in `scripts/build_data.py`, because they need maps, outside files or distances: ZIP fill-in,
+which police area and ZIP each point falls in, area names, 2020 population per area, neighborhoods per
+ZIP, rental ↔ record matching, problem-type keyword guesses, plain crime type names and their
+12-month counts, supermarket distance (straight-line) and each school's ZIP.

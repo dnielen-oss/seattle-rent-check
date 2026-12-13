@@ -11,7 +11,7 @@ import { SelectionPanel } from "./shared/selection.jsx";
 // Explore: Housing problems (queries in housing.malloy). Wording rules: DECISIONS.md #21.
 // Cards on top, then: a trend (two panels, one x-axis), a dot plot of problem types, a ZIP map.
 
-const MIN_HOMES = 500; // ZIP codes with fewer rental homes are gray on the map (a few records would look extreme)
+const MIN_HOMES = 500; // for the About text: the model's is_rated rule (zip_housing_ratings); ZIP codes with fewer rental homes are gray on the map (a few records would look extreme)
 
 // Two panels sharing the x-axis: violations (top) and complaints (bottom) each year.
 const trendSpec = (width) => ({
@@ -108,6 +108,7 @@ export default function Dashboard({ givens: rawGivens }) {
   const byYear = useRows("housing", givens);
   const types = useRows(recent ? "problem_types_3y" : "problem_types_all", givens);
   const zips = useRows("zips_ranked");
+  const cityRates = useRows("housing_city_rates").rows[0];
   const [kind, setKind] = useUrlState("kind", "violation"); // the ZIP map: violations or complaints
   const isV = kind !== "complaint";
   const zipProblems = useRows(recent ? "zip_problems_3y" : "zip_problems_all", givens);
@@ -144,9 +145,8 @@ export default function Dashboard({ givens: rawGivens }) {
   const cChange = lastYear ? changeWords(total("complaint_count", lastYear - 2, lastYear), total("complaint_count", lastYear - 5, lastYear - 3)) : null;
 
   // Problem types as shares of all violations and of all complaints.
-  const tv = types.rows.reduce((s, r) => s + Number(r.violation_count), 0), tc = types.rows.reduce((s, r) => s + Number(r.complaint_count), 0);
   const dots = types.rows.filter((r) => r.problem !== "Other / not described")
-    .map((r) => ({ problem: r.problem, v: tv ? Number(r.violation_count) / tv : 0, c: tc ? Number(r.complaint_count) / tc : 0,
+    .map((r) => ({ problem: r.problem, v: Number(r.violation_share) || 0, c: Number(r.complaint_share) || 0,
       vn: Number(r.violation_count), cn: Number(r.complaint_count) }));
   const byV = [...dots].sort((a, b) => b.v - a.v), byC = [...dots].sort((a, b) => b.c - a.c);
   const topV = byV[0], topC = byC[0];
@@ -159,13 +159,14 @@ export default function Dashboard({ givens: rawGivens }) {
   const kLight = isV ? C.violLight : C.housingSoft, kDark = isV ? C.violation : C.complaint;
   const kWord = isV ? "violation" : "complaint";
   const stats = new Map(zips.rows.map((r) => [r.zip, r]));
-  const cityRate = zips.rows.length ? (1000 * zips.rows.reduce((s, r) => s + Number(r[vField]), 0)) / zips.rows.reduce((s, r) => s + Number(r.unit_count), 0) : null;
+  const rField = `${kWord}s_per_1000_${recent ? "3y" : "all"}`; // rates and the 500-home rule from zip_housing_ratings
+  const cityRate = cityRates ? Number(cityRates[rField]) : null;
   const mapRows = useMemo(() => shapes.rows.map((s) => {
     const z = stats.get(s.zip);
     const homes = z ? Number(z.unit_count) : 0;
     return { id: s.zip, shape: s.shape_geojson, homes, violations: z ? Number(z[vField]) : 0,
-      value: homes >= MIN_HOMES ? (1000 * Number(z[vField])) / homes : null };
-  }), [shapes.rows, zips.rows, vField]);
+      value: z && z.is_rated ? Number(z[rField]) : null };
+  }), [shapes.rows, zips.rows, vField, rField]);
   const ranked = mapRows.filter((r) => r.value != null).sort((a, b) => b.value - a.value);
   const top = ranked[0];
   const mine = zip ? mapRows.find((r) => r.id === zip) : null;

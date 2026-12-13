@@ -6,7 +6,7 @@
 // Everything returned is memoized: a new filters object on every render would restart every query.
 import { useMemo } from "react";
 import { filters, useQuery, useUrlState } from "@malloyyo/dashboard";
-import { rentIsApprox, selectedZip } from "./ui.jsx";
+import { selectedZip } from "./ui.jsx";
 
 const NONE = []; // a stable empty list
 
@@ -34,7 +34,7 @@ export function useBudget(rawGivens) {
   return useMemo(() => {
     const inBudget = new Set(fitKey ? fitKey.split(",") : []);
     const fits = rents.filter((r) => inBudget.has(r.zip));
-    const approx = fits.filter((r) => rentIsApprox(r.median_rent, r.rent_moe)).length;
+    const approx = fits.filter((r) => r.rent_is_approximate).length;
     const outShapes = max == null ? NONE : shapes.filter((s) => !inBudget.has(s.zip)).map((s) => ({ id: s.zip, shape: s.shape_geojson }));
     const line = max == null ? null
       : loaded ? `${fits.length} ZIP code${fits.length === 1 ? " has" : "s have"} typical rent at or under $${max.toLocaleString("en-US")}${approx ? ` (${approx} approximate)` : ""}.` : "…";

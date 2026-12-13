@@ -28,13 +28,12 @@ query: crime_cards is sel_crime -> {
 }
 
 // ── Which areas have the most crime? (all 51 land areas, for the map) ───────────────────────
-query: areas_map is crime -> {
-  where: beat_info.beat is not null and not beat_info.is_water_beat
-  group_by:
-    beat
-    area_name is beat_info.area_name
-    shape is beat_info.shape_geojson
-  aggregate: violent_per_year, property_per_year
+query: areas_map is area_crime -> {
+  where: not is_water_beat
+  group_by: beat, area_name, shape is shape_geojson, violent_per_year, property_per_year, violent_group, property_group
+  aggregate:
+    seattle_avg_violent is all(avg_violent_per_area)
+    seattle_avg_property is all(avg_property_per_area)
 }
 
 // The areas that contain the selected ZIP's rentals (to outline them).
@@ -64,28 +63,29 @@ query: panel_zips is zips -> {
   group_by: zip, neighborhoods, supermarket_miles, supermarket_properties
 }
 query: panel_crime is zip_crime -> {
-  group_by: zip, rental_homes, areas, population, visitor_areas, violent_per_1000, property_per_1000
+  select: zip, rental_homes, areas, population, visitor_areas, violent_per_1000, property_per_1000,
+    is_rated, violent_rating, property_rating
 }
-// Rental homes and housing records per ZIP, with the building size filter.
-query: panel_housing is rentals -> {
-  where: zip is not null, building_size ~ $SIZE
-  group_by: zip
-  aggregate: unit_count, violation_count_3y, complaint_count_3y, violation_count, complaint_count
-}
+// Rental homes, housing records, rates and the violations rating per ZIP, with the building size
+// filter (zip_housing_ratings in givens.malloy).
+query: panel_housing is zip_housing_ratings -> { select: * }
 query: panel_info is build_info -> {
   group_by: seattle_median_rent, seattle_population_2020, rent_years
 }
-// Every land police area, for an area picked on a map.
-query: panel_areas is crime -> {
-  where: beat_info.beat is not null and not beat_info.is_water_beat
-  group_by: beat, area_name is beat_info.area_name, population is beat_info.population_2020
-  aggregate: violent_per_year, property_per_year
+// Every land police area, for an area picked on a map: crime, residents, the workers-and-visitors
+// flag and the Seattle averages (area_crime in rent_here.malloy).
+query: panel_areas is area_crime -> {
+  where: not is_water_beat
+  group_by: beat, area_name, population, violent_per_year, property_per_year, crimes_per_1000, seattle_crimes_per_1000, is_visitor_area
+  aggregate:
+    seattle_avg_violent is all(avg_violent_per_area)
+    seattle_avg_property is all(avg_property_per_area)
 }
 
 // ── "Max rent" budget filter (shared/budget.jsx) ─────────────────────────────────────────────
 // Every ZIP code's typical rent, and its outline for dimming ZIPs above the budget on maps.
 query: budget_rents is rents -> {
-  group_by: zip, median_rent, rent_moe
+  group_by: zip, median_rent, rent_moe, rent_is_approximate
 }
 query: budget_shapes is zips -> {
   group_by: zip, shape_geojson

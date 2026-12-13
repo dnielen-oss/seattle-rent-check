@@ -1162,3 +1162,61 @@ Every page (and the property page's "About this record") now uses one shared `Ab
   - It runs `rentals_by_size` a second time with `$SIZE` left out. ZIP, Max rent and Years still
     apply.
   - With a size picked, a note under it says "Shows all sizes."
+
+## 51. One semantic model: rules live in Malloy, pages only display
+
+An audit found rules in three places: the data build (Python), the model, and the pages (JavaScript).
+The same rule was sometimes written twice (the workers-and-visitors rule was in Python and again in
+the selection panel, with a slightly different Seattle rate). Now each rule is written once, in the
+model, and the pages read its fields.
+
+- **Moved from Python into the model** (`rent_here.malloy`):
+  - `zip_beats`: the 5% rule, from rentals. It was `zip_beats.parquet`.
+  - `area_crime` (new): crime a year per police area, residents, crime per 1,000 residents, the
+    workers-and-visitors flag, the map groups and the Seattle averages.
+  - `zip_crime`: crime around each ZIP and the two crime ratings. It was `zip_crime.parquet`; the
+    build no longer writes either file.
+- **Moved from the pages into the model:**
+  - Ratings (0–4, five equal groups of ZIP codes with 500+ rental homes): `zip_crime.violent_rating`,
+    `property_rating`, `zip_housing_ratings.violation_rating`. Same rule as before: a value's group is
+    min(4, floor(5 × values below it ÷ count)), written with `rank()`.
+  - Map color groups: `area_crime.violent_group` / `property_group`, `rents.rent_group`. The pages
+    only find each group's lowest and highest value for the legend.
+  - Approximate rent (margin over 10% of the rent): `rents.rent_is_approximate`. The Max rent filter's
+    "(N approximate)" count and every rent label use it.
+  - The large-buildings note: the `size_mix` query ('large', 'small' or '').
+  - Problem types: shares, ranks in the ZIP and in Seattle, the 10-record minimum and the share
+    compared with Seattle's (`zip_problem_types_3y` / `_all`, in `givens.malloy` because they follow
+    the Building size filter). Ties in a ZIP's list are now broken by name (before: by row order); this
+    changed the order of two equal-count types in 10 lists, not any number. The Housing page's "What problems are most common?" chart also breaks
+    ties by name now; before, equal-count types could come in any order (seen for 98103 and 98118).
+  - Rates per 1,000 homes and the homes-per-property figure: measures on `rentals`
+    (`violations_per_1000_homes` etc. replace the per-10-units measures, which no page used).
+  - Seattle averages: `avg_violent_per_area`, `avg_property_per_area` on `area_crime`.
+- **Stays in the build**, described in the model: point-in-area and ZIP placement, area names,
+  population per area, neighborhoods, rental ↔ record matching, problem-type keyword guesses, plain
+  crime names, supermarket distance (straight-line) and school ZIPs.
+- **Access and descriptions.** Every dataset is a source: rentals, housing_records, crime,
+  crime_types, beats (police areas, with population), zips (with neighborhoods and supermarket
+  distance), rents, schools, build_info, plus the derived sources above. `index.malloy` exports all of
+  them (it exported 5). Raw columns stay internal (the build's per-rental counts are now internal too).
+  Every public field has a `#"` description. `#(agent)` rules say: rent is per ZIP, not per property,
+  and is for all renters; ratings compare ZIP codes, not properties, and are never combined; school
+  counts and supermarket distance don't measure quality; distance is straight-line; crime per resident
+  runs high where few people live.
+- **One data fix:** the city's export lists one record (1046769-VI) twice, its address in two cases.
+  The build keeps one row (45,262 records), so that property's page shows one record fewer.
+- **Checked in the browser:** the old and new sites side by side, 53 page states (no filter, six
+  ZIP codes including approximate-rent ones, since 2003, a picked area and a picked ZIP, the rent maps,
+  Max rent, complaints) and 4 property pages. The text is identical except the tie order above. No
+  page shows a load error, and no banned word appears outside "About this data".
+- **Checked:** all 99 page queries were run before and after against the same data: every value is
+  the same. Exceptions: the duplicate record, a last-digit rounding difference in the rent–violations
+  correlation, and the unused `precinct` column dropped from the area map query. The new ratings,
+  groups, flags, `size_mix` and problem lists were compared with the old JavaScript rules for every ZIP
+  and area: no differences. The Seattle crime-per-resident figure in the area panel is now the model's
+  56.8 (before 56.6, from a slightly different population total); it shows as 57 either way, and the
+  same nine areas get the workers-and-visitors note.
+- **Not changed:** the Housing ZIP map still ignores the Building size filter, as before (its query
+  is run without the filters). The Explore pages' answer sentences ("biggest gap", "peak month",
+  "rose most") still pick from model rows on the page.

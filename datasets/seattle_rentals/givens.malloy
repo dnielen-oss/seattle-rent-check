@@ -37,3 +37,218 @@ query: building_search is rentals -> {
   order_by: building
   limit: 8
 }
+
+// ── Sources that follow the Building size filter ($SIZE) ─────────────────────────────────────
+// They live here, next to the givens, because rent_here.malloy can't see the filters.
+
+// Housing problems at every ZIP code's rentals, and the violations rating: ZIP codes with 500+
+// rental homes (with the size filter) ranked by violations in the last 3 years per 1,000 homes,
+// in five equal groups (0 much lower ... 4 much higher). Not the ZIP filter: it compares ZIPs.
+source: zip_housing_ratings_base is rentals -> {
+  where: zip is not null, building_size ~ $SIZE
+  group_by: zip
+  aggregate:
+    unit_count, violation_count_3y, complaint_count_3y, violation_count, complaint_count
+    violations_per_1000_3y is violations_3y_per_1000_homes
+    violations_per_1000_all is violations_per_1000_homes
+    complaints_per_1000_3y is complaints_3y_per_1000_homes
+    complaints_per_1000_all is complaints_per_1000_homes
+} -> {
+  group_by: zip, unit_count, violation_count_3y, complaint_count_3y, violation_count, complaint_count,
+    violations_per_1000_3y, violations_per_1000_all, complaints_per_1000_3y, complaints_per_1000_all
+    is_rated is unit_count >= 500
+  aggregate: rated_zips is all(count(), is_rated)
+} -> {
+  group_by: zip, unit_count, violation_count_3y, complaint_count_3y, violation_count, complaint_count,
+    violations_per_1000_3y, violations_per_1000_all, complaints_per_1000_3y, complaints_per_1000_all, is_rated, rated_zips
+  calculate: rate_rank is rank() { partition_by: is_rated; order_by: violations_per_1000_3y asc }
+} -> {
+  select: zip, unit_count, violation_count_3y, complaint_count_3y, violation_count, complaint_count,
+    violations_per_1000_3y, violations_per_1000_all, complaints_per_1000_3y, complaints_per_1000_all, is_rated,
+    violation_rating is pick least(4, floor(5 * (rate_rank - 1) / rated_zips)) when is_rated else null
+}
+#" Housing complaints and violations at each ZIP code's rentals (with the Building size filter), per 1,000 homes, and the violations rating.
+#(agent) The violations rating compares ZIP codes, not properties: 0 much lower ... 4 much higher than other ZIP codes with 500+ rental homes, by violations in the last 3 years per 1,000 homes. Null: not enough data.
+source: zip_housing_ratings is zip_housing_ratings_base include {
+  public:
+    zip, unit_count, violation_count_3y, complaint_count_3y, violation_count, complaint_count
+    #" Violations in the last 3 years per 1,000 rental homes in the ZIP code.
+    violations_per_1000_3y
+    #" Violations since 2003 per 1,000 rental homes in the ZIP code.
+    violations_per_1000_all
+    #" Complaints in the last 3 years per 1,000 rental homes in the ZIP code.
+    complaints_per_1000_3y
+    #" Complaints since 2003 per 1,000 rental homes in the ZIP code.
+    complaints_per_1000_all
+    #" True when the ZIP code has 500+ rental homes (with the size filter): enough to rate and to show a rate on maps.
+    is_rated
+    #" Violations rating, 0 much lower ... 4 much higher, among rated ZIP codes (five equal groups by violations_per_1000_3y). Null when not rated.
+    violation_rating
+} extend { primary_key: zip }
+
+// Problem types per ZIP code (with the size filter), with each type's share and rank in its ZIP and
+// in Seattle, for "Most common problems here", map hovers and "mostly …". Shares are of all records of
+// that kind in the ZIP (including "Other / not described"); ranks leave that type out. A ZIP needs 10
+// records of a kind for its list ("enough_*"). *_vs_seattle: the ZIP's share over Seattle's (2 = twice).
+source: zip_problem_types_3y_base is rentals -> {
+  where: zip is not null, building_size ~ $SIZE, matched.record.record_id is not null and matched.record.is_last_3_years
+  group_by: zip, problem is matched.record.problem_type
+  aggregate: violation_count, complaint_count
+} -> {
+  group_by: zip, problem, violation_count, complaint_count, is_described is problem != 'Other / not described'
+  aggregate:
+    zip_violations is all(sum(violation_count), zip)
+    zip_complaints is all(sum(complaint_count), zip)
+    city_type_violations is all(sum(violation_count), problem)
+    city_type_complaints is all(sum(complaint_count), problem)
+    city_violations is all(sum(violation_count))
+    city_complaints is all(sum(complaint_count))
+} -> {
+  group_by: zip, problem, violation_count, complaint_count, is_described, zip_violations, zip_complaints,
+    city_type_violations, city_type_complaints, city_violations, city_complaints
+  calculate:
+    violation_rank is row_number() { partition_by: zip, is_described; order_by: violation_count desc, problem asc }
+    complaint_rank is row_number() { partition_by: zip, is_described; order_by: complaint_count desc, problem asc }
+    city_violation_rank is dense_rank() { partition_by: is_described; order_by: city_type_violations desc, problem asc }
+    city_complaint_rank is dense_rank() { partition_by: is_described; order_by: city_type_complaints desc, problem asc }
+} -> {
+  select: zip, problem, violation_count, complaint_count, is_described, zip_violations, zip_complaints,
+    city_type_violations, city_type_complaints, city_violations, city_complaints,
+    violation_rank, complaint_rank, city_violation_rank, city_complaint_rank
+    violation_share is violation_count / nullif(zip_violations, 0)
+    complaint_share is complaint_count / nullif(zip_complaints, 0)
+    city_violation_share is city_type_violations / nullif(city_violations, 0)
+    city_complaint_share is city_type_complaints / nullif(city_complaints, 0)
+    violation_vs_seattle is (violation_count / nullif(zip_violations, 0)) / nullif(city_type_violations / nullif(city_violations, 0), 0)
+    complaint_vs_seattle is (complaint_count / nullif(zip_complaints, 0)) / nullif(city_type_complaints / nullif(city_complaints, 0), 0)
+    enough_violations is zip_violations >= 10
+    enough_complaints is zip_complaints >= 10
+}
+source: zip_problem_types_all_base is rentals -> {
+  where: zip is not null, building_size ~ $SIZE, matched.record.record_id is not null
+  group_by: zip, problem is matched.record.problem_type
+  aggregate: violation_count, complaint_count
+} -> {
+  group_by: zip, problem, violation_count, complaint_count, is_described is problem != 'Other / not described'
+  aggregate:
+    zip_violations is all(sum(violation_count), zip)
+    zip_complaints is all(sum(complaint_count), zip)
+    city_type_violations is all(sum(violation_count), problem)
+    city_type_complaints is all(sum(complaint_count), problem)
+    city_violations is all(sum(violation_count))
+    city_complaints is all(sum(complaint_count))
+} -> {
+  group_by: zip, problem, violation_count, complaint_count, is_described, zip_violations, zip_complaints,
+    city_type_violations, city_type_complaints, city_violations, city_complaints
+  calculate:
+    violation_rank is row_number() { partition_by: zip, is_described; order_by: violation_count desc, problem asc }
+    complaint_rank is row_number() { partition_by: zip, is_described; order_by: complaint_count desc, problem asc }
+    city_violation_rank is dense_rank() { partition_by: is_described; order_by: city_type_violations desc, problem asc }
+    city_complaint_rank is dense_rank() { partition_by: is_described; order_by: city_type_complaints desc, problem asc }
+} -> {
+  select: zip, problem, violation_count, complaint_count, is_described, zip_violations, zip_complaints,
+    city_type_violations, city_type_complaints, city_violations, city_complaints,
+    violation_rank, complaint_rank, city_violation_rank, city_complaint_rank
+    violation_share is violation_count / nullif(zip_violations, 0)
+    complaint_share is complaint_count / nullif(zip_complaints, 0)
+    city_violation_share is city_type_violations / nullif(city_violations, 0)
+    city_complaint_share is city_type_complaints / nullif(city_complaints, 0)
+    violation_vs_seattle is (violation_count / nullif(zip_violations, 0)) / nullif(city_type_violations / nullif(city_violations, 0), 0)
+    complaint_vs_seattle is (complaint_count / nullif(zip_complaints, 0)) / nullif(city_type_complaints / nullif(city_complaints, 0), 0)
+    enough_violations is zip_violations >= 10
+    enough_complaints is zip_complaints >= 10
+}
+
+#" Housing problem types per ZIP code at its rentals, the last 3 years (with the Building size filter): counts, shares, ranks in the ZIP and in Seattle.
+#(agent) Problem types are keyword guesses: call them approximate. Compare a ZIP code's shares with Seattle's, not raw counts, and skip ZIP codes where enough_* is false.
+source: zip_problem_types_3y is zip_problem_types_3y_base include {
+  public:
+    zip, violation_count, complaint_count
+    #" Problem type (a keyword guess from the record's type and description; 'Other / not described' when none fits).
+    problem
+    #" False for 'Other / not described', which is never ranked.
+    is_described
+    #" All violations in this ZIP code in the period (every problem type).
+    zip_violations
+    #" All complaints in this ZIP code in the period (every problem type).
+    zip_complaints
+    #" Violations of this problem type in all of Seattle in the period.
+    city_type_violations
+    #" Complaints of this problem type in all of Seattle in the period.
+    city_type_complaints
+    #" All violations in Seattle in the period (every problem type).
+    city_violations
+    #" All complaints in Seattle in the period (every problem type).
+    city_complaints
+    #" This type's place in the ZIP code by violations (1 = most common; ties by name). Ranked among described types only.
+    violation_rank
+    #" This type's place in the ZIP code by complaints (1 = most common; ties by name). Ranked among described types only.
+    complaint_rank
+    #" This type's place in Seattle by violations (1 = most common). Ranked among described types only.
+    city_violation_rank
+    #" This type's place in Seattle by complaints (1 = most common). Ranked among described types only.
+    city_complaint_rank
+    #" Share of the ZIP code's violations that are this type (0 to 1).
+    violation_share
+    #" Share of the ZIP code's complaints that are this type (0 to 1).
+    complaint_share
+    #" Share of Seattle's violations that are this type (0 to 1).
+    city_violation_share
+    #" Share of Seattle's complaints that are this type (0 to 1).
+    city_complaint_share
+    #" The ZIP code's violation share over Seattle's for this type (2 = twice as common here).
+    violation_vs_seattle
+    #" The ZIP code's complaint share over Seattle's for this type (2 = twice as common here).
+    complaint_vs_seattle
+    #" True when the ZIP code has 10+ violations in the period: enough to list its most common types.
+    enough_violations
+    #" True when the ZIP code has 10+ complaints in the period: enough to list its most common types.
+    enough_complaints
+}
+
+#" Housing problem types per ZIP code at its rentals, since 2003 (with the Building size filter): counts, shares, ranks in the ZIP and in Seattle.
+#(agent) Problem types are keyword guesses: call them approximate. Compare a ZIP code's shares with Seattle's, not raw counts, and skip ZIP codes where enough_* is false.
+source: zip_problem_types_all is zip_problem_types_all_base include {
+  public:
+    zip, violation_count, complaint_count
+    #" Problem type (a keyword guess from the record's type and description; 'Other / not described' when none fits).
+    problem
+    #" False for 'Other / not described', which is never ranked.
+    is_described
+    #" All violations in this ZIP code in the period (every problem type).
+    zip_violations
+    #" All complaints in this ZIP code in the period (every problem type).
+    zip_complaints
+    #" Violations of this problem type in all of Seattle in the period.
+    city_type_violations
+    #" Complaints of this problem type in all of Seattle in the period.
+    city_type_complaints
+    #" All violations in Seattle in the period (every problem type).
+    city_violations
+    #" All complaints in Seattle in the period (every problem type).
+    city_complaints
+    #" This type's place in the ZIP code by violations (1 = most common; ties by name). Ranked among described types only.
+    violation_rank
+    #" This type's place in the ZIP code by complaints (1 = most common; ties by name). Ranked among described types only.
+    complaint_rank
+    #" This type's place in Seattle by violations (1 = most common). Ranked among described types only.
+    city_violation_rank
+    #" This type's place in Seattle by complaints (1 = most common). Ranked among described types only.
+    city_complaint_rank
+    #" Share of the ZIP code's violations that are this type (0 to 1).
+    violation_share
+    #" Share of the ZIP code's complaints that are this type (0 to 1).
+    complaint_share
+    #" Share of Seattle's violations that are this type (0 to 1).
+    city_violation_share
+    #" Share of Seattle's complaints that are this type (0 to 1).
+    city_complaint_share
+    #" The ZIP code's violation share over Seattle's for this type (2 = twice as common here).
+    violation_vs_seattle
+    #" The ZIP code's complaint share over Seattle's for this type (2 = twice as common here).
+    complaint_vs_seattle
+    #" True when the ZIP code has 10+ violations in the period: enough to list its most common types.
+    enough_violations
+    #" True when the ZIP code has 10+ complaints in the period: enough to list its most common types.
+    enough_complaints
+}

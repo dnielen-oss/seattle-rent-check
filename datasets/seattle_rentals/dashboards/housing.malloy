@@ -23,22 +23,38 @@ query: housing is sel_rentals -> {
 query: problem_types_3y is sel_rentals -> {
   where: matched.record.record_id is not null and matched.record.is_last_3_years
   group_by: problem is matched.record.problem_type
-  aggregate: complaint_count, violation_count
-  order_by: violation_count desc
+  aggregate:
+    complaint_count, violation_count
+    # percent
+    complaint_share is complaint_count / all(complaint_count)
+    # percent
+    violation_share is violation_count / all(violation_count)
+  order_by: violation_count desc, problem asc
 }
 
 query: problem_types_all is sel_rentals -> {
   where: matched.record.record_id is not null
   group_by: problem is matched.record.problem_type
-  aggregate: complaint_count, violation_count
-  order_by: violation_count desc
+  aggregate:
+    complaint_count, violation_count
+    # percent
+    complaint_share is complaint_count / all(complaint_count)
+    # percent
+    violation_share is violation_count / all(violation_count)
+  order_by: violation_count desc, problem asc
 }
 
 // ── Which ZIP codes have the most violations? (all ZIPs; the page highlights the picked one) ──
-query: zips_ranked is rentals -> {
+query: zips_ranked is zip_housing_ratings -> { select: * }
+
+// Seattle's rates per 1,000 homes (every ZIP, with the building size filter), next to the ZIPs'.
+query: housing_city_rates is rentals -> {
   where: zip is not null, building_size ~ $SIZE
-  group_by: zip
-  aggregate: unit_count, violation_count, violation_count_3y, complaint_count, complaint_count_3y
+  aggregate:
+    violations_per_1000_3y is violations_3y_per_1000_homes
+    violations_per_1000_all is violations_per_1000_homes
+    complaints_per_1000_3y is complaints_3y_per_1000_homes
+    complaints_per_1000_all is complaints_per_1000_homes
 }
 
 query: housing_dates is build_info -> {
@@ -60,16 +76,8 @@ query: zip_shapes is zips -> {
 
 // ── Most common problem types per ZIP (map hover, "Most common problems here") ─────────────────
 // Every ZIP (not the ZIP filter), with the building size filter. Types are keyword guesses.
-query: zip_problems_3y is rentals -> {
-  where: zip is not null, building_size ~ $SIZE, matched.record.record_id is not null and matched.record.is_last_3_years
-  group_by: zip, problem is matched.record.problem_type
-  aggregate: violation_count, complaint_count
-}
-query: zip_problems_all is rentals -> {
-  where: zip is not null, building_size ~ $SIZE, matched.record.record_id is not null
-  group_by: zip, problem is matched.record.problem_type
-  aggregate: violation_count, complaint_count
-}
+query: zip_problems_3y is zip_problem_types_3y -> { select: * }
+query: zip_problems_all is zip_problem_types_all -> { select: * }
 
 // ── "Your selection" panel (shared/selection.jsx); the same queries on every page ─────────────
 // Every ZIP, not filtered by the ZIP filter: the panel ranks the picked ZIP against the others.
@@ -77,28 +85,29 @@ query: panel_zips is zips -> {
   group_by: zip, neighborhoods, supermarket_miles, supermarket_properties
 }
 query: panel_crime is zip_crime -> {
-  group_by: zip, rental_homes, areas, population, visitor_areas, violent_per_1000, property_per_1000
+  select: zip, rental_homes, areas, population, visitor_areas, violent_per_1000, property_per_1000,
+    is_rated, violent_rating, property_rating
 }
-// Rental homes and housing records per ZIP, with the building size filter.
-query: panel_housing is rentals -> {
-  where: zip is not null, building_size ~ $SIZE
-  group_by: zip
-  aggregate: unit_count, violation_count_3y, complaint_count_3y, violation_count, complaint_count
-}
+// Rental homes, housing records, rates and the violations rating per ZIP, with the building size
+// filter (zip_housing_ratings in givens.malloy).
+query: panel_housing is zip_housing_ratings -> { select: * }
 query: panel_info is build_info -> {
   group_by: seattle_median_rent, seattle_population_2020, rent_years
 }
-// Every land police area, for an area picked on a map.
-query: panel_areas is crime -> {
-  where: beat_info.beat is not null and not beat_info.is_water_beat
-  group_by: beat, area_name is beat_info.area_name, population is beat_info.population_2020
-  aggregate: violent_per_year, property_per_year
+// Every land police area, for an area picked on a map: crime, residents, the workers-and-visitors
+// flag and the Seattle averages (area_crime in rent_here.malloy).
+query: panel_areas is area_crime -> {
+  where: not is_water_beat
+  group_by: beat, area_name, population, violent_per_year, property_per_year, crimes_per_1000, seattle_crimes_per_1000, is_visitor_area
+  aggregate:
+    seattle_avg_violent is all(avg_violent_per_area)
+    seattle_avg_property is all(avg_property_per_area)
 }
 
 // ── "Max rent" budget filter (shared/budget.jsx) ─────────────────────────────────────────────
 // Every ZIP code's typical rent, and its outline for dimming ZIPs above the budget on maps.
 query: budget_rents is rents -> {
-  group_by: zip, median_rent, rent_moe
+  group_by: zip, median_rent, rent_moe, rent_is_approximate
 }
 query: budget_shapes is zips -> {
   group_by: zip, shape_geojson

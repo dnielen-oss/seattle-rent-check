@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from "react";
 import { useUrlState } from "@malloyyo/dashboard";
-import { AboutBox, C, PageShell, FilterBar, Switch, FriendlyError, Tile, HowTo, fmt, fmt1, rounded, selectedZip, rentIsApprox, rentText } from "./shared/ui.jsx";
+import { AboutBox, C, PageShell, FilterBar, Switch, FriendlyError, Tile, HowTo, fmt, fmt1, rounded, selectedZip, rentText } from "./shared/ui.jsx";
 import { useRows, Chart, chartConfig } from "./shared/charts.jsx";
-import { AreaMap, Legend, fifths, stepScale, StepLegend } from "./shared/map.jsx";
+import { AreaMap, Legend, groupRanges, stepScale, StepLegend } from "./shared/map.jsx";
 import { useBudget } from "./shared/budget.jsx";
 import { RankedList, usePick } from "./shared/ranked.jsx";
 import { SelectionPanel } from "./shared/selection.jsx";
@@ -151,16 +151,16 @@ export default function Dashboard({ givens: rawGivens }) {
   const mapRows = useMemo(() => shapes.rows.map((s) => {
     const z = stats.get(s.zip), rt = rents.get(s.zip);
     const rent = rt ? Number(rt.median_rent) : null, moe = rt ? Number(rt.rent_moe) : null;
-    const approx = rentIsApprox(rent, moe); // wide margin: gray on the map, not ranked
+    const approx = !!(rt && rt.rent_is_approximate); // wide margin (model): gray on the map, not ranked
     return { id: s.zip, shape: s.shape_geojson, value: layer === "rent" ? (approx ? null : rent) : z ? z.homes : null,
-      homes: z ? z.homes : 0, buildings: z ? z.buildings : 0, rent, moe, approx };
+      homes: z ? z.homes : 0, buildings: z ? z.buildings : 0, rent, moe, approx, group: rt && rt.rent_group != null ? Number(rt.rent_group) : null };
   }), [shapes.rows, byZip.rows, rentsQ.rows, layer]);
   // Rent ranking: only ZIP codes with 500+ rental homes (tiny ZIPs have wide margins of error), as on the
   // violations map. The map itself still shades every ZIP, and hover shows each margin of error.
   // Rent colors: straight steps from the lowest to the highest rent on the map (as on the main page).
   const allRents = mapRows.filter((r) => r.rent != null && !r.approx).map((r) => r.rent);
   const rentLo = allRents.length ? Math.min(...allRents) : 0, rentHi = allRents.length ? Math.max(...allRents) : 1;
-  const rentSteps = fifths(allRents); // five equal groups of ZIP codes, as on the main map
+  const rentSteps = { ranges: groupRanges(mapRows, "rent", "group") }; // five equal groups of ZIP codes (rents.rent_group)
   const byRent = mapRows.filter((r) => r.rent != null && !r.approx && r.homes >= 500).sort((a, b) => b.rent - a.rent);
   const rank = zip ? zr.findIndex((r) => r.zip === zip) + 1 : 0;
   const mine = zip ? stats.get(zip) : null;
@@ -192,12 +192,12 @@ export default function Dashboard({ givens: rawGivens }) {
         <Tile q="Rental homes" value={totalH ? fmt(totalH) : "…"}
               line={totals ? (zip && allHomes ? `In ${fmt(totals.building_count)} properties, ${pctOf(totalH, allHomes)}% of Seattle's rental homes.` : `In ${fmt(totals.building_count)} rental properties.`) : ""} />
         <Tile q={zip ? `Typical rent in ${zip}` : "Typical rent in Seattle"} color={C.rentDark}
-              value={zip ? (rents.get(zip) ? rentText(rents.get(zip).median_rent, rents.get(zip).rent_moe) : "–") : rentInfo ? `$${fmt(rentInfo.seattle_median_rent)}` : "…"}
+              value={zip ? (rents.get(zip) ? rentText(rents.get(zip)) : "–") : rentInfo ? `$${fmt(rentInfo.seattle_median_rent)}` : "…"}
               unit="a month"
               line={zip && rentInfo ? `Seattle: $${fmt(rentInfo.seattle_median_rent)}.` : "Rent paid by renters, including utilities."} />
         <Tile q="Rental homes in buildings with 50+" value={big ? `${pctOf(big.homes, totalH)}%` : "…"}
               line={big ? `${fmt(big.buildings)} properties have 50 or more homes.` : ""} />
-        <Tile q="Homes per property" value={totals ? fmt1(Number(totals.unit_count) / Number(totals.building_count)) : "…"} unit="on average"
+        <Tile q="Homes per property" value={totals ? fmt1(totals.homes_per_property) : "…"} unit="on average"
               line={zip && allHomes ? `Seattle: ${fmt1(allHomes / zr.reduce((a, r) => a + r.buildings, 0))}.` : "Houses count as 1 home."} />
       </div>
 
@@ -209,7 +209,7 @@ export default function Dashboard({ givens: rawGivens }) {
         <p className="rh-answer">
           {layer === "rent"
             ? (byRent.length ? (zip && rents.get(zip)
-                ? <>Typical rent in {zip} is <b>{rentText(rents.get(zip).median_rent, rents.get(zip).rent_moe)}</b> a month. Seattle: ${fmt(rentInfo && rentInfo.seattle_median_rent)}.</>
+                ? <>Typical rent in {zip} is <b>{rentText(rents.get(zip))}</b> a month. Seattle: ${fmt(rentInfo && rentInfo.seattle_median_rent)}.</>
                 : <>Darker ZIP codes have higher typical rent. Click one for its ratings.</>) : "Loading…")
             : zr.length ? (zip && mine
               ? <>{zip} has {rounded(mine.homes)} rental homes, {pctOf(mine.homes, allHomes)}% of Seattle's.</>
@@ -217,12 +217,12 @@ export default function Dashboard({ givens: rawGivens }) {
             : "Loading…"}
         </p>
         <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 560px) minmax(240px, 1fr)", gap: 24, alignItems: "start" }}>
-          <AreaMap dimShapes={zip ? budget.none : budget.outShapes} rows={layer === "rent" ? mapRows.map((r) => ({ ...r, value: r.value == null ? null : rentSteps.groupOf(r.value) })) : mapRows} light={layer === "rent" ? C.rentLight : C.rentalLight} dark={layer === "rent" ? C.rentDark : C.rentalDark}
+          <AreaMap dimShapes={zip ? budget.none : budget.outShapes} rows={layer === "rent" ? mapRows.map((r) => ({ ...r, value: r.value == null ? null : r.group })) : mapRows} light={layer === "rent" ? C.rentLight : C.rentalLight} dark={layer === "rent" ? C.rentDark : C.rentalDark}
                    picked={zip ? [zip] : []} height={640} opacity={layer === "rent" ? 0.75 : 0.65} pick={pick} focus={focus} onPick={setPick}
                    zmin={0} zmax={layer === "rent" ? 4 : undefined} colorscale={layer === "rent" ? stepScale(C.rentSteps) : undefined}
                    ariaLabel={layer === "rent" ? "Map of Seattle ZIP codes shaded by typical rent" : "Map of Seattle ZIP codes shaded by number of rental homes"}
                    hover={(r) => <><b>{r.id}</b><br />
-                     {r.rent != null ? <>Typical rent: <b>{rentText(r.rent, r.moe)}</b> a month{r.moe && !r.approx ? ` (± $${fmt(r.moe)})` : ""}<br /></> : null}
+                     {r.rent != null ? <>Typical rent: <b>{rentText({ median_rent: r.rent, rent_moe: r.moe, rent_is_approximate: r.approx })}</b> a month{r.moe && !r.approx ? ` (± $${fmt(r.moe)})` : ""}<br /></> : null}
                      {fmt(r.homes)} rental homes in {fmt(r.buildings)} properties
                      {mostly(r.id) ? <><br /><span style={{ color: C.sub }}>Violations: {mostly(r.id)}</span></> : null}</>} />
           <div>

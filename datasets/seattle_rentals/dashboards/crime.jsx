@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from "react";
 import { useUrlState } from "@malloyyo/dashboard";
-import { AboutBox, C, PageShell, FilterBar, Switch, FriendlyError, Tile, HowTo, fmt, rounded, fmtMonth, selectedZip, average, vsAverage, capital, plural } from "./shared/ui.jsx";
+import { AboutBox, C, PageShell, FilterBar, Switch, FriendlyError, Tile, HowTo, fmt, rounded, fmtMonth, selectedZip, vsAverage, capital, plural } from "./shared/ui.jsx";
 import { useRows, Chart, SizedChart, PlotlyBox, chartConfig, trendWords, lineSpec } from "./shared/charts.jsx";
-import { AreaMap, fifths, stepScale, StepLegend } from "./shared/map.jsx";
+import { AreaMap, groupRanges, stepScale, StepLegend } from "./shared/map.jsx";
 import { useBudget } from "./shared/budget.jsx";
 
 // Crimes each month (the full trend; the main page links here instead of repeating it).
@@ -144,17 +144,17 @@ export default function Dashboard({ givens: rawGivens }) {
   }, [trend.rows]);
 
   // 2. Areas map.
-  const avg = average(areas.rows.map((r) => r[field]));
+  const gField = kind === "violent" ? "violent_group" : "property_group";
+  const avg = areas.rows.length ? Number(areas.rows[0][kind === "violent" ? "seattle_avg_violent" : "seattle_avg_property"]) : null; // area_crime
   const picked = zip ? zipAreas.rows.map((r) => r.beat) : [];
-  const mapRows = useMemo(() => areas.rows.map((r) => ({ id: r.beat, shape: r.shape, value: Number(r[field]), name: r.area_name,
-    violent: Number(r.violent_per_year), property: Number(r.property_per_year) })), [areas.rows, field]);
+  const mapRows = useMemo(() => areas.rows.map((r) => ({ id: r.beat, shape: r.shape, value: Number(r[field]), group: r[gField] == null ? null : Number(r[gField]), name: r.area_name,
+    violent: Number(r.violent_per_year), property: Number(r.property_per_year) })), [areas.rows, field, gField]);
   const ranked = [...mapRows].sort((a, b) => b.value - a.value);
-  // The map shows five clear steps (the ratings' groups of areas); the list and hovers keep the numbers.
-  const steps = useMemo(() => fifths(mapRows.map((r) => r.value)), [mapRows]);
-  const stepRows = useMemo(() => mapRows.map((r) => ({ ...r, raw: r.value, value: steps.groupOf(r.value) })), [mapRows, steps]);
+  // The map shows five clear steps (area_crime's groups of areas); the list and hovers keep the numbers.
+  const steps = useMemo(() => ({ ranges: groupRanges(mapRows, "value", "group") }), [mapRows]);
+  const stepRows = useMemo(() => mapRows.map((r) => ({ ...r, raw: r.value, value: r.group })), [mapRows]);
   const topViolent = [...mapRows].sort((a, b) => b.violent - a.violent)[0];
   const mineTop = picked.length ? [...mapRows].filter((r) => picked.includes(r.id)).sort((a, b) => b.violent - a.violent)[0] : null;
-  const zipAvg = picked.length ? average(mapRows.filter((r) => picked.includes(r.id)).map((r) => r.value)) : null;
 
   // 3. Kinds of crime: a treemap (violent / property / other -> types).
   const kindRows = kinds.rows.map((r) => ({ ...r, n: Number(r.type_per_year) }));
@@ -211,7 +211,7 @@ export default function Dashboard({ givens: rawGivens }) {
           <Switch label="Crime" value={kind} onChange={setKind} options={[["violent", "Violent"], ["property", "Property"]]} />
         </div>
         <p className="rh-answer">
-          {ranked.length && avg ? (zip && zipAvg != null
+          {ranked.length && avg ? (zip && picked.length
             ? <>The amber outline marks the {plural(picked.length, "area")} around {zip}. Click one for its numbers.</>
             : <>Darker areas have more {kind} crime. Click one for its numbers.</>)
             : "Loading…"}

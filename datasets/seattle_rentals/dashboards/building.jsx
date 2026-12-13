@@ -3,7 +3,7 @@ import { useQuery } from "@malloyyo/dashboard";
 import { SelectionPanel, zillowUrl, schoolsLine } from "./shared/selection.jsx";
 import { AboutBox,
   C, PageShell, FilterBar, FriendlyError, Tile, useGoTo,
-  fmt, milesText, fmtDay, toDate, rentText, titleAddress, plural, inHundred, selectedZip, average, vsAverage, capital,
+  fmt, milesText, fmtDay, toDate, rentText, titleAddress, plural, inHundred, selectedZip, vsAverage, capital,
 } from "./shared/ui.jsx";
 
 // Building page (queries in building.malloy). Opened from a building on the main page or the
@@ -85,7 +85,7 @@ export default function Dashboard({ givens }) {
   const beats = beatsQ.rows || [];
   const beat = found ? b.beat_code : null;
   const myBeat = beats.find((r) => r.beat === beat);
-  const avgV = average(beats.map((r) => r.violent_per_year)), avgP = average(beats.map((r) => r.property_per_year));
+  const avgV = beats.length ? Number(beats[0].seattle_avg_violent) : null, avgP = beats.length ? Number(beats[0].seattle_avg_property) : null; // area_crime
 
   const back = (
     <button className="rh-link" onClick={() => goTo("overview")} style={{ fontSize: 15 }}>
@@ -156,7 +156,7 @@ export default function Dashboard({ givens }) {
             <Tile q="Complaints" color={C.complaintText} value={fmt(c3)} unit="in 3 years"
                   line={`${fmt(b.complaint_count)} since 2003.`} line2={mostly(complaints)} />
             <Tile q={`Typical rent in ${b.zip_code}`} color={C.rentDark}
-                  value={zipRent ? rentText(zipRent.median_rent, zipRent.rent_moe) : "–"} unit="a month"
+                  value={zipRent ? rentText(zipRent) : "–"} unit="a month"
                   line={rentInfo ? `Seattle: $${fmt(rentInfo.seattle_median_rent)}. Per ZIP code, not this property.` : "Per ZIP code, not this property."} />
             <Tile q="Crime nearby" color={C.violent} value={myBeat ? fmt(myBeat.violent_per_year) : "–"} unit="violent a year"
                   line={myBeat ? `${capital(vsAverage(myBeat.violent_per_year, avgV))}.` : "No data."}

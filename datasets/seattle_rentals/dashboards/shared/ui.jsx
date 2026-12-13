@@ -524,11 +524,10 @@ export function FriendlyError({ errors, what = "Some numbers" }) {
 
 // ── Formats ──────────────────────────────────────────────────────────────────────────────────
 export const fmt = (n) => (n == null || Number.isNaN(Number(n)) ? "–" : Math.round(Number(n)).toLocaleString("en-US"));
-// Rent with its margin: a ZIP whose margin of error is over 10% of its rent shows "± $X (approximate)"
-// and is left out of rent colors and rankings (DECISIONS.md #31).
-export const rentIsApprox = (rent, moe) => rent != null && moe != null && Number(moe) > 0.1 * Number(rent);
-export const rentText = (rent, moe) => (rent == null ? "–"
-  : rentIsApprox(rent, moe) ? `$${fmt(rent)} ± $${fmt(moe)} (approximate)` : `$${fmt(rent)}`);
+// Rent with its margin, from a rents row: a ZIP the model marks rent_is_approximate (margin of error
+// over 10% of its rent) shows "± $X (approximate)" (DECISIONS.md #31, #51).
+export const rentText = (r) => (!r || r.median_rent == null ? "–"
+  : r.rent_is_approximate ? `$${fmt(r.median_rent)} ± $${fmt(r.rent_moe)} (approximate)` : `$${fmt(r.median_rent)}`);
 export const fmt1 = (n) => (n == null || Number.isNaN(Number(n)) ? "–" : Number(n).toLocaleString("en-US", { maximumFractionDigits: 1, minimumFractionDigits: 1 }));
 // Per 1,000 homes (rental units), rounded: one decimal below 1 ("0.4"), whole numbers above ("3", "53").
 export const per1000 = (count, units) => {
@@ -584,11 +583,6 @@ export const median = (xs) => {
   if (!s.length) return null;
   const m = Math.floor(s.length / 2);
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
-};
-// The average of a list of numbers ("Seattle average" = the average of the 51 land police areas).
-export const average = (xs) => {
-  const s = xs.map(Number).filter((x) => !Number.isNaN(x));
-  return s.length ? s.reduce((a, b) => a + b, 0) / s.length : null;
 };
 // A value next to the Seattle average, in words: "about half the Seattle average",
 // "about the Seattle average", "about 3 times the Seattle average".
