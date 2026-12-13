@@ -1,0 +1,71 @@
+# Seattle Rent Check
+
+**Should I rent here?** A free website for people looking for a rental in Seattle. Pick a ZIP code
+or search an address to see, next to the rest of Seattle:
+
+- **Housing problems** at registered rental properties: complaints (reports the city hasn't checked
+  yet) and violations (problems a city inspector confirmed), since 2003 or in the last 3 years.
+- **Reported crime** in the police areas around a ZIP code, per year and per 1,000 residents.
+- **Typical rent** per ZIP code, schools and the distance to the nearest supermarket.
+- A page for each rental property with its full record, and a link to search rentals in that ZIP
+  on Zillow.
+
+The ratings compare ZIP codes with each other. They describe what was reported, not how a particular
+building or street feels to live in.
+
+Pages: **Where to Rent** (map and ratings), **Rentals**, **Housing Problems**, **Crime**, and a page
+for each property.
+
+## Data sources
+
+| Data | Source |
+|---|---|
+| Rental Property Registration, Code Complaints and Violations, SPD Crime Data | [Seattle Open Data](https://data.seattle.gov) (City of Seattle) |
+| Police beat outlines, neighborhood names (Neighborhood Map Atlas), school locations | City of Seattle GIS |
+| ZIP code outlines | King County GIS |
+| Typical rent (median gross rent, ACS 5-year, table B25064) and 2020 population (Census blocks) | U.S. Census Bureau |
+| Supermarket locations | © OpenStreetMap contributors, available under the Open Database License (ODbL) |
+
+Map tiles: © OpenStreetMap contributors © CARTO.
+
+What is left out on purpose: landlord and contact names, property names (they often contain a
+person's name) and the free-text complaint descriptions (written by tenants). See
+[data_dictionary.md](data_dictionary.md) for every field and [DECISIONS.md](DECISIONS.md) for why
+things are built the way they are.
+
+## How it works
+
+- `scripts/03_fetch_raw.py` downloads the sources into `data/raw/` (not committed).
+- `scripts/build_data.py` cleans and joins them into small Parquet files in `data/`: rentals
+  matched to their housing records, crime by police area and month, shapes, rent, schools.
+- `datasets/seattle_rentals/` is a [Malloy](https://www.malloydata.dev/) semantic model: every
+  measure, rating and rule is defined there once (`rent_here.malloy`, `givens.malloy`).
+- `datasets/seattle_rentals/dashboards/` holds the pages (React + Malloy queries), built with
+  [malloyyo](https://www.npmjs.com/package/@malloydata/malloyyo). The built site is static: it runs
+  the queries in the browser with DuckDB-WASM, reading the Parquet files over the web.
+
+## Run it yourself
+
+You need Python (built with 3.14), Node.js (built with 26) and malloyyo 0.2.81
+(`npm install -g @malloydata/malloyyo@0.2.81`).
+
+```bash
+python -m venv .venv
+.venv/Scripts/pip install -r requirements.txt      # on macOS/Linux: .venv/bin/pip
+npm install
+
+# optional, avoids throttling: a free Socrata app token
+export SOCRATA_APP_TOKEN=...                         # PowerShell: $env:SOCRATA_APP_TOKEN = "..."
+
+.venv/Scripts/python scripts/03_fetch_raw.py         # download (several minutes)
+.venv/Scripts/python scripts/build_data.py           # build data/*.parquet
+
+# build the site and serve it locally
+.venv/Scripts/python scripts/bundle_site.py --data-url http://localhost:8010/data --out site_local
+.venv/Scripts/python -m http.server 8010
+# open http://localhost:8010/site_local/
+```
+
+Check the model and pages with `malloyyo lint` in `datasets/seattle_rentals/`.
+
+Never put a token or key in a file: scripts read them from environment variables only.
