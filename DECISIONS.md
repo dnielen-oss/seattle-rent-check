@@ -1157,3 +1157,8 @@ Every page (and the property page's "About this record") now uses one shared `Ab
 - **Fix:** the size buttons now show which size is picked. The filter value has escaped spaces and
   brackets ("Large\ apartment\ buildings\ \(20+…"), so the name match failed. Backslashes are
   removed before matching, in the bar and in `selectedSize`.
+- **"Where do Seattle's renters live?" ignores the size filter**, like the Housing size grid, because
+  it compares the three sizes.
+  - It runs `rentals_by_size` a second time with `$SIZE` left out. ZIP, Max rent and Years still
+    apply.
+  - With a size picked, a note under it says "Shows all sizes."

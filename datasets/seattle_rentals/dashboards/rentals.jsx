@@ -102,6 +102,10 @@ export default function Dashboard({ givens: rawGivens }) {
   const [years, setYears] = useUrlState("years", "3");
   const recent = years === "3";
   const sizes = useRows("rentals_by_size", givens);
+  // "Where do Seattle's renters live?" compares the three sizes, so it ignores the size filter.
+  const sizeOn = !!(givens && givens.SIZE);
+  const givensAllSizes = useMemo(() => { const g = { ...givens }; delete g.SIZE; return g; }, [givens]);
+  const sizesAll = useRows("rentals_by_size", givensAllSizes);
   const totals = useRows("rentals_total", givens).rows[0]; // all properties, as on the main page
   const byZip = useRows("rentals_by_zip");
   const shapes = useRows("zip_shapes");
@@ -133,9 +137,11 @@ export default function Dashboard({ givens: rawGivens }) {
     const rs = rows.filter((r) => groupOf(r.size) === g);
     return { group: g, buildings: rs.reduce((a, r) => a + r.buildings, 0), homes: rs.reduce((a, r) => a + r.homes, 0), with_v: rs.reduce((a, r) => a + r.with_v, 0) };
   });
-  const homeRows = groups.map((g, k) => ({ group: g.group, name: SHORT_NAME[g.group], order: k, homes: g.homes,
-    share: totalH ? g.homes / totalH : 0, pct: `${pctOf(g.homes, totalH)}%` }));
-  const topH = totalH ? [...homeRows].sort((a, b) => b.homes - a.homes)[0] : null;
+  const homesBy = GROUPS.map((g) => sizesAll.rows.filter((r) => groupOf(r.size) === g).reduce((a, r) => a + Number(r.homes_total), 0));
+  const totalHAll = homesBy.reduce((a, n) => a + n, 0);
+  const homeRows = GROUPS.map((g, k) => ({ group: g, name: SHORT_NAME[g], order: k, homes: homesBy[k],
+    share: totalHAll ? homesBy[k] / totalHAll : 0, pct: `${pctOf(homesBy[k], totalHAll)}%` }));
+  const topH = totalHAll ? [...homeRows].sort((a, b) => b.homes - a.homes)[0] : null;
 
   // Where: rental homes per ZIP.
   const zr = byZip.rows.map((r) => ({ zip: r.zip, homes: Number(r.unit_count), buildings: Number(r.building_count) })).sort((a, b) => b.homes - a.homes);
@@ -180,7 +186,7 @@ export default function Dashboard({ givens: rawGivens }) {
         { text: "Check the cards and map.", target: "cards" },
         { text: "Then see the chart below.", target: "kinds" },
       ]} />
-      <FriendlyError errors={[sizes.error, byZip.error, shapes.error]} />
+      <FriendlyError errors={[sizes.error, sizesAll.error, byZip.error, shapes.error]} />
 
       <div className="rh-tiles" id="cards">
         <Tile q="Rental homes" value={totalH ? fmt(totalH) : "…"}
@@ -243,6 +249,7 @@ export default function Dashboard({ givens: rawGivens }) {
           {topH ? <><b>{topH.pct}</b> live in <b>{topH.name.toLowerCase()}</b>{zip ? ` in ${zip}` : ""}.</> : "Loading…"}
         </p>
         <Chart rows={homeRows} spec={homesSpec} />
+        {sizeOn ? <p className="rh-note">Shows all sizes.</p> : null}
       </section>
       <section className="rh-card" id="bysize">
         <h3>How many properties had a violation?</h3>
