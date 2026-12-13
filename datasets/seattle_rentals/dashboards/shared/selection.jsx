@@ -115,6 +115,7 @@ export function SelectionPanel({ givens, fallbackZip = null, budgetLine = null }
           <div className="rh-sel-k">Your selection</div>
           <div className="rh-sel-title">{title}</div>
           <div className="rh-sel-sub">{sub}</div>
+          {open && zip && !area ? <a className="rh-sel-how" href="#about">How is this rated?</a> : null}
         </div>
         {!open ? null : area ? (
           <div className="rh-sel-mid rh-sel-area">

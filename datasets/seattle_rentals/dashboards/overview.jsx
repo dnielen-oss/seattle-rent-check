@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { useQuery, useUrlState } from "@malloyyo/dashboard";
 import { Chart } from "./shared/charts.jsx";
-import {
+import { AboutBox,
   C, rgba, PageShell, FilterBar, FriendlyError, Tile, Swatch, Switch, Toggles, HowTo, useGoTo, buildingGivens, buildingHref,
   fmt, fmt1, per1000, rounded, rentIsApprox, rentText, inHundred, fmtDay, fmtMonth, titleAddress, plural, selectedZip, average, vsAverage, capital,
 } from "./shared/ui.jsx";
@@ -418,37 +418,43 @@ function Buildings({ givens, zip, recent }) {
 // ── About this data ──────────────────────────────────────────────────────────────────────────
 function About({ dates }) {
   return (
-    <section className="rh-card rh-about">
-      <h3>About this data</h3>
-      <ul>
-        <li><b>Rental properties</b> are all addresses registered as rentals with the City of Seattle. A property is every registration at one address; condo towers register each unit separately. "Homes" are the rental units in them.</li>
-        <li><b>Complaints and violations</b> are the city's housing code records since 2003: problems like no heat, mold, leaks or pests, landlord-tenant issues, and buildings found unfit to live in. A record counts for the whole property, even if it was about one unit. Records are matched by address, or by being filed at the same map point (a corner or neighboring address on the same lot).</li>
-        <li><b>"Since 2003"</b> includes years before the city recorded landlord-tenant complaints (2016–2017), so older complaint counts are lower.</li>
-        <li><b>Per 1,000 homes</b> divides by the number of rental units, so big and small areas compare fairly.</li>
-        <li><b>Most common</b> on the violation cards follows the filters (ZIP code, building size, years). Shares are of all violations, including ones without a clear type.</li>
-        <li><b>The map's dots</b> are rental properties with at least one violation in the period, one dot each; bigger dots had more violations. They follow the ZIP code, building size and years filters. Complaints are shown as a glow instead: too many properties had one for a dot each. The glow is built from complaints counted in blocks about 250 m (800 ft) wide.</li>
-        <li>Supermarket distance is the straight-line distance to the nearest supermarket on OpenStreetMap (shop=supermarket, stores just outside the city included), so the walk or drive is longer. For a ZIP code it is the middle value across its rental properties, shown for ZIP codes with 10 or more. Map data © OpenStreetMap contributors.</li>
-        <li><b>Also show: Schools</b> adds a dot for each school. Schools are from the City of Seattle's map data: Seattle Public Schools buildings in use, public charter schools (counted as public) and private schools. Counts and locations only, with no names or ratings. A school counts for the ZIP code it sits in.</li>
-        <li><b>Color areas by</b> shades the police areas by crime, or the ZIP codes by typical rent. "Plain map" shows only the streets.</li>
-        <li><b>Building size</b>: houses have 1 rental home, small buildings 2–19, large buildings 20 or more. All registered rentals are homes.</li>
-        <li><b>Approximate rent</b>: where the Census margin of error is more than 10% of the rent, the rent shows "± $X (approximate)". These ZIP codes are gray on the rent map and left out of rent rankings.</li>
-        <li><b>Typical rent</b> is the median gross rent from the Census Bureau's American Community Survey, {dates ? dates.rent_years : "2020–2024"} (5-year estimates): half of renters pay more, half less, including utilities. It covers all renters, not only people who just moved, so new leases usually cost more. ZIP codes use the Census's ZIP code areas (ZCTAs), which closely match ZIP codes.</li>
-        <li><b>Crime</b> is crimes reported to the Seattle Police Department, Dec 2023 – Nov 2026, per year. Not every crime is reported. "Violent" and "property" follow the police department's categories; simple assault, drugs and fraud are in neither.</li>
-        <li><b>Ratings for a ZIP code</b> rank Seattle's ZIP codes with 500 or more rental homes from lowest to highest and split them into five equal groups: much lower, lower, about average, higher, much higher. ZIP codes with fewer rental homes show "Not enough data". The three ratings are never added into one score.</li>
-        <li><b>Crime ratings</b> use the police areas around the ZIP code. Their crimes a year are divided by the people living there, from the 2020 Census. Downtown has many workers and visitors, so its rate per resident is high. A ZIP code gets a note when one of its police areas has fewer than 6,000 residents and more than twice Seattle's crime per resident (downtown, SODO, the Industrial District, Georgetown).</li>
-        <li><b>The violations rating</b> uses violations at rentals in the last 3 years, per 1,000 rental homes.</li>
-        <li><b>Your selection</b>, the panel at the top, shows what you picked and how it rates: a ZIP code from the filter, or a ZIP code or area clicked on a map or list. For a ZIP code it shows its main neighborhoods (where most of its rental homes are) and the three ratings. Rent and problem types are on the cards. A problem type in a list or hover needs 10 records in the period; otherwise it says "too few to say".</li>
-        <li><b>Crime is counted in the police department's 51 areas, called beats.</b> "Nearby" means the beat a property is in, or for a ZIP code, every beat holding at least 5% of its rentals (or 10 rentals, if that is fewer). Beats don't follow ZIP lines, so a ZIP's area is a bit larger than the ZIP.</li>
-        <li><b>Why areas, not dots?</b> The police hide the exact location of about a third of violent crimes, but every report has a beat. Counting by beat leaves none out.</li>
-        <li><b>The Seattle average</b> is the average of the 51 land beats. Water beats (harbor patrol) are gray on the map and left out.</li>
-        <li><b>Problem types</b> (heat, mold, pests…) are guessed from keywords. Complaint texts aren't shown because they can contain names. Each record links to the city's page.</li>
-        <li>No landlord, owner or tenant names are shown. About 3% of ZIP codes were missing and were filled in from nearby rentals.</li>
-      </ul>
-      <p className="rh-note">
-        Sources: Seattle Open Data (Rental Property Registration; Code Complaints and Violations; SPD Crime Data), City of Seattle GIS (police beats), and the U.S. Census Bureau (rent: American Community Survey 2020–2024; population: 2020 Census).
-        {dates ? ` Housing records through ${fmtDay(dates.housing_newest_record)}. Crime ${fmtMonth(dates.crime_first_month)} – ${fmtMonth(dates.crime_last_month)}. Updated ${fmtDay(dates.built_on)}.` : ""}
-      </p>
-    </section>
+    <AboutBox
+      groups={[
+        { title: "Properties & housing problems", items: [
+          <><b>Rental properties</b> are all addresses registered as rentals with the City of Seattle. A property is every registration at one address; condo towers register each unit separately. "Homes" are the rental units in them.</>,
+          <><b>Complaints and violations</b> are the city's housing code records since 2003: problems like no heat, mold, leaks or pests, landlord-tenant issues, and buildings found unfit to live in. A record counts for the whole property, even if it was about one unit. Records are matched by address, or by being filed at the same map point (a corner or neighboring address on the same lot).</>,
+          <><b>"Since 2003"</b> includes years before the city recorded landlord-tenant complaints (2016–2017), so older complaint counts are lower.</>,
+          <><b>Per 1,000 homes</b> divides by the number of rental units, so big and small areas compare fairly.</>,
+          <><b>Most common</b> on the violation cards follows the filters (ZIP code, building size, years). Shares are of all violations, including ones without a clear type.</>,
+          <><b>Building size</b>: houses have 1 rental home, small buildings 2–19, large buildings 20 or more. All registered rentals are homes.</>,
+          <><b>Problem types</b> (heat, mold, pests…) are guessed from keywords. Complaint texts aren't shown because they can contain names. Each record links to the city's page.</>,
+          <>No landlord, owner or tenant names are shown. About 3% of ZIP codes were missing and were filled in from nearby rentals.</>
+        ] },
+        { title: "Rent", items: [
+          <><b>Typical rent</b> is the median gross rent from the Census Bureau's American Community Survey, {dates ? dates.rent_years : "2020–2024"} (5-year estimates): half of renters pay more, half less, including utilities. It covers all renters, not only people who just moved, so new leases usually cost more. ZIP codes use the Census's ZIP code areas (ZCTAs), which closely match ZIP codes.</>,
+          <><b>Approximate rent</b>: where the Census margin of error is more than 10% of the rent, the rent shows "± $X (approximate)". These ZIP codes are gray on the rent map and left out of rent rankings.</>
+        ] },
+        { title: "Crime & ratings", items: [
+          <><b>Crime</b> is crimes reported to the Seattle Police Department, Dec 2023 – Nov 2026, per year. Not every crime is reported. "Violent" and "property" follow the police department's categories; simple assault, drugs and fraud are in neither.</>,
+          <><b>Crime is counted in the police department's 51 areas, called beats.</b> "Nearby" means the beat a property is in, or for a ZIP code, every beat holding at least 5% of its rentals (or 10 rentals, if that is fewer). Beats don't follow ZIP lines, so a ZIP's area is a bit larger than the ZIP.</>,
+          <><b>Why areas, not dots?</b> The police hide the exact location of about a third of violent crimes, but every report has a beat. Counting by beat leaves none out.</>,
+          <><b>The Seattle average</b> is the average of the 51 land beats. Water beats (harbor patrol) are gray on the map and left out.</>,
+          <><b>Ratings for a ZIP code</b> rank Seattle's ZIP codes with 500 or more rental homes from lowest to highest and split them into five equal groups: much lower, lower, about average, higher, much higher. ZIP codes with fewer rental homes show "Not enough data". The three ratings are never added into one score.</>,
+          <><b>Crime ratings</b> use the police areas around the ZIP code. Their crimes a year are divided by the people living there, from the 2020 Census. Downtown has many workers and visitors, so its rate per resident is high. A ZIP code gets a note when one of its police areas has fewer than 6,000 residents and more than twice Seattle's crime per resident (downtown, SODO, the Industrial District, Georgetown).</>,
+          <><b>The violations rating</b> uses violations at rentals in the last 3 years, per 1,000 rental homes.</>
+        ] },
+        { title: "Map & nearby", items: [
+          <><b>The map's dots</b> are rental properties with at least one violation in the period, one dot each; bigger dots had more violations. They follow the ZIP code, building size and years filters. Complaints are shown as a glow instead: too many properties had one for a dot each. The glow is built from complaints counted in blocks about 250 m (800 ft) wide.</>,
+          <><b>Color areas by</b> shades the police areas by crime, or the ZIP codes by typical rent. "Plain map" shows only the streets.</>,
+          <><b>Also show: Schools</b> adds a dot for each school. Schools are from the City of Seattle's map data: Seattle Public Schools buildings in use, public charter schools (counted as public) and private schools. Counts and locations only, with no names or ratings. A school counts for the ZIP code it sits in.</>,
+          <>Supermarket distance is the straight-line distance to the nearest supermarket on OpenStreetMap (shop=supermarket, stores just outside the city included), so the walk or drive is longer. For a ZIP code it is the middle value across its rental properties, shown for ZIP codes with 10 or more. Map data © OpenStreetMap contributors.</>,
+          <><b>Your selection</b>, the panel at the top, shows what you picked and how it rates: a ZIP code from the filter, or a ZIP code or area clicked on a map or list. For a ZIP code it shows its main neighborhoods (where most of its rental homes are) and the three ratings. Rent and problem types are on the cards. A problem type in a list or hover needs 10 records in the period; otherwise it says "too few to say".</>
+        ] },
+        { title: "Sources", items: [
+          <>Sources: Seattle Open Data (Rental Property Registration; Code Complaints and Violations; SPD Crime Data), City of Seattle GIS (police beats), and the U.S. Census Bureau (rent: American Community Survey 2020–2024; population: 2020 Census).
+        {dates ? ` Housing records through ${fmtDay(dates.housing_newest_record)}. Crime ${fmtMonth(dates.crime_first_month)} – ${fmtMonth(dates.crime_last_month)}. Updated ${fmtDay(dates.built_on)}.` : ""}</>
+        ] }
+      ]} />
   );
 }
 

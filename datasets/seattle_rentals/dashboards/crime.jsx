@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { useUrlState } from "@malloyyo/dashboard";
-import { C, PageShell, FilterBar, Switch, FriendlyError, Tile, HowTo, fmt, rounded, fmtMonth, selectedZip, average, vsAverage, capital, plural } from "./shared/ui.jsx";
+import { AboutBox, C, PageShell, FilterBar, Switch, FriendlyError, Tile, HowTo, fmt, rounded, fmtMonth, selectedZip, average, vsAverage, capital, plural } from "./shared/ui.jsx";
 import { useRows, Chart, SizedChart, PlotlyBox, chartConfig, trendWords, lineSpec } from "./shared/charts.jsx";
 import { AreaMap, fifths, stepScale, StepLegend } from "./shared/map.jsx";
 import { useBudget } from "./shared/budget.jsx";
@@ -283,20 +283,27 @@ export default function Dashboard({ givens: rawGivens }) {
         <p className="rh-note">The last 12 complete months vs. the 12 before{zip ? `, in the areas around ${zip}` : ""}. The 12 most common types with at least 30 crimes in the earlier year.</p>
       </section>
 
-      <section className="rh-card rh-about">
-        <h3>About this data</h3>
-        <ul>
-          <li>Supermarket distance is the straight-line distance to the nearest supermarket on OpenStreetMap (shop=supermarket, stores just outside the city included), so the walk or drive is longer. For a ZIP code it is the middle value across its rental properties, shown for ZIP codes with 10 or more. Map data © OpenStreetMap contributors.</li>
-          <li><b>Areas are police beats named by their main neighborhood.</b> The police count crime in 51 land beats. Each is named after the neighborhood(s) it covers most, from the city's Neighborhood Map Atlas. For a ZIP code, "around" means every beat holding at least 5% of its rentals (or 10 rentals, if that is fewer).</li>
-          <li>These are crimes reported to the Seattle Police Department{dates ? `, ${fmtMonth(dates.crime_first_month)} – ${fmtMonth(dates.crime_last_month)}` : ""}. Not every crime is reported.</li>
-          <li>"Violent" and "property" follow the police department's categories. Simple assault, threats, drugs and fraud are "other".</li>
-          <li><b>The Seattle average</b> is the average of the 51 land beats. Busy beats (downtown, nightlife) have more reports than their number of residents suggests.</li>
-          <li>The season grid shows crimes reported each season (Winter = Dec–Feb). Color compares each box with that crime's average season, so small and big types fit in one picture. Very rare types are left out.</li>
-          <li>Crime types use the police department's detailed descriptions, in plain words. Records marked "not reportable" (a record-keeping label) are left out of the type chart.</li>
-          <li>The police hide the exact location of about a third of violent crimes, but every report has a beat, so none are left out of the map.</li>
-          <li>Source: Seattle Open Data (SPD Crime Data) and City of Seattle GIS (police beats, Neighborhood Map Atlas).</li>
-        </ul>
-      </section>
+      <AboutBox
+        groups={[
+          { title: "Crime & areas", items: [
+            <><b>Areas are police beats named by their main neighborhood.</b> The police count crime in 51 land beats. Each is named after the neighborhood(s) it covers most, from the city's Neighborhood Map Atlas. For a ZIP code, "around" means every beat holding at least 5% of its rentals (or 10 rentals, if that is fewer).</>,
+            <>These are crimes reported to the Seattle Police Department{dates ? `, ${fmtMonth(dates.crime_first_month)} – ${fmtMonth(dates.crime_last_month)}` : ""}. Not every crime is reported.</>,
+            <>"Violent" and "property" follow the police department's categories. Simple assault, threats, drugs and fraud are "other".</>,
+            <><b>The Seattle average</b> is the average of the 51 land beats. Busy beats (downtown, nightlife) have more reports than their number of residents suggests.</>,
+            <>The police hide the exact location of about a third of violent crimes, but every report has a beat, so none are left out of the map.</>
+          ] },
+          { title: "Charts", items: [
+            <>The season grid shows crimes reported each season (Winter = Dec–Feb). Color compares each box with that crime's average season, so small and big types fit in one picture. Very rare types are left out.</>,
+            <>Crime types use the police department's detailed descriptions, in plain words. Records marked "not reportable" (a record-keeping label) are left out of the type chart.</>,
+            <><b>Which crimes went up or down?</b> compares the last 12 complete months with the 12 before, for the 12 most common types with at least 30 crimes in the earlier year. Small counts swing a lot, so smaller types are left out.</>
+          ] },
+          { title: "Map & nearby", items: [
+            <>Supermarket distance is the straight-line distance to the nearest supermarket on OpenStreetMap (shop=supermarket, stores just outside the city included), so the walk or drive is longer. For a ZIP code it is the middle value across its rental properties, shown for ZIP codes with 10 or more. Map data © OpenStreetMap contributors.</>
+          ] },
+          { title: "Sources", items: [
+            <>Source: Seattle Open Data (SPD Crime Data) and City of Seattle GIS (police beats, Neighborhood Map Atlas).</>
+          ] }
+        ]} />
     </PageShell>
   );
 }

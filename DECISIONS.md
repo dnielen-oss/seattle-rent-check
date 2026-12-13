@@ -1103,3 +1103,22 @@ and hover details. The order stays: cards, the map, then details.
     0.5 "moderate", else "clear". It always adds "Areas differ in many ways, so rent alone doesn't
     explain it": no cause and effect.
   - Seattle, last 3 years: 23 ZIPs. DuckDB `corr` = −0.21, so "a weak pattern … fewer".
+
+## 49. "About this data" is collapsed by default
+
+Every page (and the property page's "About this record") now uses one shared `AboutBox`
+(shared/ui.jsx).
+- **Closed, it shows:** the heading, a two-sentence summary and a "Show all details" button. The
+  summary says the data is official City of Seattle, King County and Census data (supermarkets:
+  OpenStreetMap). It says complaints are reports the city hasn't checked while violations were found
+  by an inspector, and that crime is counted by police area.
+- **Open, it shows** the full list in a grid of short groups, and the button reads "Hide details".
+  - Main pages: Properties & housing problems, Rent, Crime & ratings, Map & nearby, Sources. Each page
+    has only the groups it needs.
+  - The chart explanations sit in "Charts" on Housing and Crime.
+- **No bullet was dropped.** The patch fails if one is left out. Bullets were added for the four new
+  charts.
+- **It opens by itself** for any link to `#about`, or a page opened at `#about`, and scrolls into
+  view below the sticky bars.
+- **"How is this rated?"** A new link under the ZIP in "Your selection", shown when a ZIP is picked.
+  It points there.

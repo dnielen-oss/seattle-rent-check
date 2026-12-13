@@ -4,7 +4,7 @@
 //
 // The frame and card style come from my CFPB Consumer Complaints dashboard (shared/ui.jsx there),
 // so the portfolio looks consistent; the guidance style comes from its "Should I File?" page.
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Controls, Given, filters, useGiven, useQuery, useUrlState } from "@malloyyo/dashboard";
 
 // ── Colors: one meaning = one color, everywhere (cards, maps, charts, tables) ───────────────
@@ -236,7 +236,15 @@ a.rh-ext { color: ${C.navy}; }
 .rh-verdict.none h2 { color: #7A5300; }
 .rh-verdict p { margin: 0; font-size: 16px; line-height: 1.45; }
 .rh-friendly { background: ${C.card}; border: 1px solid ${C.border}; border-left: 6px solid ${C.none}; border-radius: 10px; padding: 10px 16px; font-size: 14px; }
-.rh-about { font-size: 13.5px; color: ${C.sub}; line-height: 1.5; }
+.rh-about { font-size: 13.5px; color: ${C.sub}; line-height: 1.5; scroll-margin-top: 270px; }
+.rh-about-sum { margin: 2px 0 10px; font-size: 14px; color: ${C.text}; max-width: 880px; }
+.rh-about-toggle { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 8px;
+  border: 1px solid ${C.navy}; color: ${C.navy}; background: #fff; font-size: 14px; font-weight: 700; }
+.rh-about-toggle:hover { background: ${C.navy}; color: #fff; }
+.rh-about-toggle:focus-visible { outline: 2px solid ${C.accent}; outline-offset: 2px; }
+.rh-about-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 6px 28px; margin-top: 12px; }
+.rh-about-group h4 { margin: 8px 0 0; font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: ${C.navy}; }
+.rh-sel-how { display: inline-block; margin-top: 4px; font-size: 12.5px; color: ${C.accent}; }
 .rh-about h3 { font-size: 16px; color: ${C.text}; }
 .rh-about ul { margin: 6px 0 0; padding-left: 18px; }
 .rh-about li { margin: 4px 0; }
@@ -442,6 +450,48 @@ export function Toggles({ label, value, options, onChange }) {
         <button key={v} aria-pressed={on.has(v)} onClick={() => flip(v)}>{on.has(v) ? "✓ " : ""}{text}</button>
       ))}
     </div>
+  );
+}
+
+// "About this data": collapsed to a heading, a short summary and a "Show all details" button.
+// Opens by itself for a link to #about (e.g. "How is this rated?") or a page opened at #about.
+export const ABOUT_SUMMARY = "Numbers come from official City of Seattle, King County and U.S. Census data (supermarkets: OpenStreetMap). Complaints are reports the city hasn't checked; violations are problems a city inspector found. Crime is counted by police area.";
+export function AboutBox({ title = "About this data", summary = ABOUT_SUMMARY, groups, footer = null }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    const show = () => { setOpen(true); setTimeout(() => ref.current && ref.current.scrollIntoView({ behavior: "smooth", block: "start" }), 30); };
+    if (window.location.hash === "#about") show();
+    const onHash = () => { if (window.location.hash === "#about") show(); };
+    const onClick = (e) => {
+      const a = e.target && e.target.closest ? e.target.closest('a[href="#about"]') : null;
+      if (a) { e.preventDefault(); show(); }
+    };
+    window.addEventListener("hashchange", onHash);
+    document.addEventListener("click", onClick);
+    return () => { window.removeEventListener("hashchange", onHash); document.removeEventListener("click", onClick); };
+  }, []);
+  return (
+    <section className="rh-card rh-about" id="about" ref={ref}>
+      <h3>{title}</h3>
+      <p className="rh-about-sum">{summary}</p>
+      <button type="button" className="rh-about-toggle" aria-expanded={open} aria-controls="about-details" onClick={() => setOpen((o) => !o)}>
+        {open ? "Hide details" : "Show all details"}
+      </button>
+      {open ? (
+        <div id="about-details">
+          <div className="rh-about-groups">
+            {groups.map((g) => (
+              <div className="rh-about-group" key={g.title}>
+                <h4>{g.title}</h4>
+                <ul>{g.items.map((it, i) => <li key={i}>{it}</li>)}</ul>
+              </div>
+            ))}
+          </div>
+          {footer}
+        </div>
+      ) : null}
+    </section>
   );
 }
 

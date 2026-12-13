@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { useUrlState } from "@malloyyo/dashboard";
-import { C, PageShell, FilterBar, Switch, FriendlyError, Tile, HowTo, fmt, fmt1, rounded, selectedZip, rentIsApprox, rentText } from "./shared/ui.jsx";
+import { AboutBox, C, PageShell, FilterBar, Switch, FriendlyError, Tile, HowTo, fmt, fmt1, rounded, selectedZip, rentIsApprox, rentText } from "./shared/ui.jsx";
 import { useRows, Chart, chartConfig } from "./shared/charts.jsx";
 import { AreaMap, Legend, fifths, stepScale, StepLegend } from "./shared/map.jsx";
 import { useBudget } from "./shared/budget.jsx";
@@ -251,18 +251,25 @@ export default function Dashboard({ givens: rawGivens }) {
         <p className="rh-note">One dot per ZIP code with {fmt(500)}+ rental homes. Hollow dots: approximate rent (wide margin). {recent ? "Last 3 years" : "Since 2003"}.</p>
       </section>
 
-      <section className="rh-card rh-about">
-        <h3>About this data</h3>
-        <ul>
-          <li>Supermarket distance is the straight-line distance to the nearest supermarket on OpenStreetMap (shop=supermarket, stores just outside the city included), so the walk or drive is longer. For a ZIP code it is the middle value across its rental properties, shown for ZIP codes with 10 or more. Map data © OpenStreetMap contributors.</li>
-          <li><b>Rental properties</b> are all addresses registered as rentals with the City of Seattle. A property is every registration at one address; condo towers register each unit separately. "Homes" are rental units.</li>
-          <li><b>Building size</b> is the number of rental homes registered at the address: houses have 1, small buildings 2–19, large buildings 20 or more. A "house" can also be an ADU or one condo. Properties that list no homes are left out. All registered rentals are homes.</li>
-          <li><b>Typical rent</b> is the median gross rent from the Census Bureau's American Community Survey, {rentInfo ? rentInfo.rent_years : "2020–2024"} (5-year estimates): half of renters pay more, half less, including utilities. It covers all renters, not only people who just moved, so new leases usually cost more. ZIP codes use the Census's ZIP code areas (ZCTAs), which closely match ZIP codes. Small ZIP codes have wider margins of error (shown on hover). Where the margin is more than 10% of the rent, the rent shows as approximate, is gray on the map and isn't ranked.</li>
-          <li><b>Bigger buildings have more homes</b>, so more chances for a violation. Per home, they aren't necessarily worse.</li>
-          <li><b>ZIP code shapes</b> come from King County GIS (ZIP codes with large water bodies removed). About 3% of rentals had no ZIP code and were given the ZIP of nearby rentals.</li>
-          <li>Source: Seattle Open Data (Rental Property Registration; Code Complaints and Violations), King County GIS, and the U.S. Census Bureau (American Community Survey 2020–2024).</li>
-        </ul>
-      </section>
+      <AboutBox
+        groups={[
+          { title: "Properties & housing problems", items: [
+            <><b>Rental properties</b> are all addresses registered as rentals with the City of Seattle. A property is every registration at one address; condo towers register each unit separately. "Homes" are rental units.</>,
+            <><b>Building size</b> is the number of rental homes registered at the address: houses have 1, small buildings 2–19, large buildings 20 or more. A "house" can also be an ADU or one condo. Properties that list no homes are left out. All registered rentals are homes.</>,
+            <><b>Bigger buildings have more homes</b>, so more chances for a violation. Per home, they aren't necessarily worse.</>
+          ] },
+          { title: "Rent", items: [
+            <><b>Typical rent</b> is the median gross rent from the Census Bureau's American Community Survey, {rentInfo ? rentInfo.rent_years : "2020–2024"} (5-year estimates): half of renters pay more, half less, including utilities. It covers all renters, not only people who just moved, so new leases usually cost more. ZIP codes use the Census's ZIP code areas (ZCTAs), which closely match ZIP codes. Small ZIP codes have wider margins of error (shown on hover). Where the margin is more than 10% of the rent, the rent shows as approximate, is gray on the map and isn't ranked.</>,
+            <><b>Do pricier areas have fewer problems?</b> places each ZIP code with 500+ rental homes by its typical rent and its violations per 1,000 homes. The answer says how closely the two go together (a correlation). It doesn't show that one causes the other: areas differ in many ways.</>
+          ] },
+          { title: "Map & nearby", items: [
+            <><b>ZIP code shapes</b> come from King County GIS (ZIP codes with large water bodies removed). About 3% of rentals had no ZIP code and were given the ZIP of nearby rentals.</>,
+            <>Supermarket distance is the straight-line distance to the nearest supermarket on OpenStreetMap (shop=supermarket, stores just outside the city included), so the walk or drive is longer. For a ZIP code it is the middle value across its rental properties, shown for ZIP codes with 10 or more. Map data © OpenStreetMap contributors.</>
+          ] },
+          { title: "Sources", items: [
+            <>Source: Seattle Open Data (Rental Property Registration; Code Complaints and Violations), King County GIS, and the U.S. Census Bureau (American Community Survey 2020–2024).</>
+          ] }
+        ]} />
     </PageShell>
   );
 }

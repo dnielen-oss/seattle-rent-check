@@ -1,7 +1,7 @@
 import React from "react";
 import { useQuery } from "@malloyyo/dashboard";
 import { SelectionPanel, zillowUrl, schoolsLine } from "./shared/selection.jsx";
-import {
+import { AboutBox,
   C, PageShell, FilterBar, FriendlyError, Tile, useGoTo,
   fmt, milesText, fmtDay, toDate, rentText, titleAddress, plural, inHundred, selectedZip, average, vsAverage, capital,
 } from "./shared/ui.jsx";
@@ -199,19 +199,28 @@ export default function Dashboard({ givens }) {
             </div>
           </section>
 
-          <section className="rh-card rh-about">
-            <h3>About this record</h3>
-            <ul>
-              <li>Records match this address, or were filed at the same map point (a corner or neighboring address on the same lot). A record about one unit counts for the whole property.</li>
-              <li>"Problem" is guessed from keywords. Complaint texts aren't shown because they can contain names. The city's record page has the details.</li>
-              <li>"Nearby" crime is the police department's area (beat) this property is in. The Seattle average is the average of the city's 51 land beats. Crimes are reported crimes, Dec 2023 – Nov 2026.</li>
-              <li>"Typical rent" is the median gross rent in this ZIP code from the Census Bureau's American Community Survey{rentInfo ? `, ${rentInfo.rent_years}` : ""} (5-year estimates), including utilities. It covers all renters, so new leases usually cost more. It isn't this property's rent.</li>
-              <li>Schools are from the City of Seattle's map data: Seattle Public Schools buildings in use, public charter schools (counted as public) and private schools. Counts and locations only, with no names or ratings. A school counts for the ZIP code it sits in.</li>
-              <li>Supermarket distance is the straight-line distance to the nearest supermarket on OpenStreetMap (shop=supermarket, stores just outside the city included), so the walk or drive is longer. For a ZIP code it is the middle value across its rental properties, shown for ZIP codes with 10 or more. Map data © OpenStreetMap contributors.</li>
-              <li>No landlord, owner or tenant names are shown.</li>
-            </ul>
-            <p className="rh-note">{back}</p>
-          </section>
+          <AboutBox title="About this record" summary="These are the city's official records for this address. Complaints are reports the city hasn't checked; violations are problems a city inspector found. Crime is counted by police area."
+            footer={<p className="rh-note">{back}</p>}
+            groups={[
+              { title: "Properties & housing problems", items: [
+                <>Records match this address, or were filed at the same map point (a corner or neighboring address on the same lot). A record about one unit counts for the whole property.</>,
+                <>"Problem" is guessed from keywords. Complaint texts aren't shown because they can contain names. The city's record page has the details.</>,
+                <>No landlord, owner or tenant names are shown.</>
+              ] },
+              { title: "Rent", items: [
+                <>"Typical rent" is the median gross rent in this ZIP code from the Census Bureau's American Community Survey{rentInfo ? `, ${rentInfo.rent_years}` : ""} (5-year estimates), including utilities. It covers all renters, so new leases usually cost more. It isn't this property's rent.</>
+              ] },
+              { title: "Crime", items: [
+                <>"Nearby" crime is the police department's area (beat) this property is in. The Seattle average is the average of the city's 51 land beats. Crimes are reported crimes, Dec 2023 – Nov 2026.</>
+              ] },
+              { title: "Nearby", items: [
+                <>Schools are from the City of Seattle's map data: Seattle Public Schools buildings in use, public charter schools (counted as public) and private schools. Counts and locations only, with no names or ratings. A school counts for the ZIP code it sits in.</>,
+                <>Supermarket distance is the straight-line distance to the nearest supermarket on OpenStreetMap (shop=supermarket, stores just outside the city included), so the walk or drive is longer. For a ZIP code it is the middle value across its rental properties, shown for ZIP codes with 10 or more. Map data © OpenStreetMap contributors.</>
+              ] },
+              { title: "Sources", items: [
+                <>Sources: Seattle Open Data (Rental Property Registration; Code Complaints and Violations; SPD Crime Data), City of Seattle GIS (police areas, schools), King County GIS, the U.S. Census Bureau, and OpenStreetMap.</>
+              ] }
+            ]} />
         </>
       ) : null}
     </PageShell>
