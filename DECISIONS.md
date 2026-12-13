@@ -1261,5 +1261,5 @@ buildings, so it never needs the unit.
   file found no unit numbers, tokens, keys, passwords, .env files, or emails other than the GitHub
   no-reply address.
 - **Commit IDs changed.** Every commit got a new ID on 2026-12-13. No document cites a commit ID; any
-  ID written down elsewhere before that date (for example a75cb70, 05fc580, a914836) no longer exists.
+  ID written down elsewhere before that date (for example 05fc580 or a914836) no longer exists.
   Use the commit message or date to find the new one (`git log --grep`).
