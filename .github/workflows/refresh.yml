@@ -37,14 +37,14 @@ jobs:
       SOCRATA_APP_TOKEN: ${{ secrets.SOCRATA_APP_TOKEN }}
       MALLOYYO_NO_UPDATE_CHECK: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.14"
           cache: pip
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: "lts/*"
 
@@ -63,7 +63,7 @@ jobs:
       # of the month downloads them again (and saves them under the new key if the run succeeds).
       - name: Restore monthly sources
         id: monthly
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: |
             data/raw/spd_beats.geojson
@@ -115,7 +115,7 @@ jobs:
 
       - name: Save monthly sources
         if: steps.monthly.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: |
             data/raw/spd_beats.geojson

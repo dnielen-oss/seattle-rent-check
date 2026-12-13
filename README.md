@@ -69,3 +69,25 @@ export SOCRATA_APP_TOKEN=...                         # PowerShell: $env:SOCRATA_
 Check the model and pages with `malloyyo lint` in `datasets/seattle_rentals/`.
 
 Never put a token or key in a file: scripts read them from environment variables only.
+
+## Automatic refresh
+
+The live site is https://dnielen-oss.github.io/seattle-rent-check/. GitHub Pages serves `docs/`, and
+the pages read the Parquet files in `data/` straight from this repository, so a commit updates the site.
+
+A GitHub Action ([.github/workflows/refresh.yml](.github/workflows/refresh.yml)) runs every day at
+3:17 AM Seattle time, and from the **Actions → Refresh data → Run workflow** button.
+
+- **Daily:** code complaints and violations, rental registrations and crime (Seattle Open Data).
+- **Monthly** (first run of the month, or tick "refresh_all" on a manual run): Census rent and
+  population, school layers, ZIP and police area shapes, neighborhood names and OpenStreetMap
+  supermarkets. In between they are kept in the Actions cache.
+- Each run rebuilds `data/*.parquet` and the site in `docs/`, then commits them. The "Updated" date in
+  "About this data" comes from the build, so it moves on its own.
+- **Safety checks** ([scripts/check_data.py](scripts/check_data.py)): if a download fails, an expected
+  column is missing, or a table has fewer than 80% of the rows it had in the last commit, the run
+  stops before committing and the live site keeps the previous data. The reason is shown as an error
+  in the run log. GitHub emails the repo owner when a scheduled run fails.
+- Seattle Open Data downloads use a free Socrata app token from the repository secret
+  `SOCRATA_APP_TOKEN` (Settings → Secrets and variables → Actions). It is never in the code; without
+  it the downloads still work but may be throttled.

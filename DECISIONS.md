@@ -1263,3 +1263,30 @@ buildings, so it never needs the unit.
 - **Commit IDs changed.** Every commit got a new ID on 2026-12-13. No document cites a commit ID; any
   ID written down elsewhere before that date (for example 05fc580 or a914836) no longer exists.
   Use the commit message or date to find the new one (`git log --grep`).
+
+## 54. Public site on GitHub Pages, refreshed daily by a GitHub Action
+
+- **Publishing.** The repository is public. `scripts/bundle_site.py --data-url
+  https://raw.githubusercontent.com/dnielen-oss/seattle-rent-check/main/data --out docs` builds the
+  site into `docs/`, which GitHub Pages serves (branch main, folder /docs, `.nojekyll`). The pages read
+  the Parquet files from the repository (raw.githubusercontent.com allows cross-site reads and byte
+  ranges; it caches for 5 minutes), so there is one copy of the data and a data commit updates the site.
+  Live: https://dnielen-oss.github.io/seattle-rent-check/.
+- **Refresh.** `.github/workflows/refresh.yml`: daily at 11:17 UTC (3:17 AM in Seattle, a quiet hour
+  for both the city's servers and GitHub's schedule), plus a manual "Run workflow" button.
+  Violations, rentals and crime download every run; the slow-moving sources (Census rent and
+  population, schools, ZIP and police area shapes, neighborhood names, OSM supermarkets) download on
+  the first run of each month or when "refresh_all" is ticked, and are kept in the Actions cache in
+  between. The run rebuilds the data and the site, runs `malloyyo lint`, and commits only if something
+  changed.
+- **Safety checks** (`scripts/check_data.py`), before anything is committed:
+  1. `raw`: each download exists, isn't empty, and has the columns the build uses;
+  2. `built`: each `data/*.parquet` still has every column it had in the last commit and at least 80%
+     of its rows. 80% leaves room for normal changes (registrations expire; crime is a rolling 36
+     months) but catches a partial download. A failed download stops the run on its own.
+  A failed check stops the run with `::error::` lines naming the table and the reason; nothing is
+  committed, so the live site keeps the previous data.
+- **Token.** Socrata downloads send the free app token from the `SOCRATA_APP_TOKEN` repository secret
+  as an environment variable (never in code or commits). The bot commits as github-actions[bot] with
+  GitHub's no-reply address.
+- The "Updated" date in "About this data" is `build_info.built_on`, set by each build.
