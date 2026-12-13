@@ -107,8 +107,11 @@ export default function Dashboard({ givens: rawGivens }) {
   const recent = years === "3";
   const byYear = useRows("housing", givens);
   const types = useRows(recent ? "problem_types_3y" : "problem_types_all", givens);
-  const zips = useRows("zips_ranked");
-  const cityRates = useRows("housing_city_rates").rows[0];
+  // The ZIP map follows the Building size filter, like the rest of the page (DECISIONS.md #52).
+  const zips = useRows("zips_ranked", givens);
+  const cityRates = useRows("housing_city_rates", givens).rows[0];
+  const sizeTxt = selectedSize(rawGivens); // "houses", "small apartment buildings", ... or null
+  const inSize = sizeTxt ? ` in ${sizeTxt}` : "";
   const [kind, setKind] = useUrlState("kind", "violation"); // the ZIP map: violations or complaints
   const isV = kind !== "complaint";
   const zipProblems = useRows(recent ? "zip_problems_3y" : "zip_problems_all", givens);
@@ -208,24 +211,24 @@ export default function Dashboard({ givens: rawGivens }) {
         </div>
         <p className="rh-answer">
           {top && cityRate ? (mine && mine.value != null
-            ? <>{zip} has {fmt1(mine.value)} {kWord}s per 1,000 homes. Seattle: {fmt1(cityRate)}.</>
-            : <>Darker ZIP codes have more {kWord}s per 1,000 homes. Click one for its ratings.</>)
+            ? <>{zip} has {fmt1(mine.value)} {kWord}s per 1,000 homes{inSize}. Seattle: {fmt1(cityRate)}.</>
+            : <>Darker ZIP codes have more {kWord}s per 1,000 homes{inSize}. Click one for its ratings.</>)
             : "Loading…"}
         </p>
         <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 560px) minmax(240px, 1fr)", gap: 24, alignItems: "start" }}>
           <AreaMap dimShapes={zip ? budget.none : budget.outShapes} rows={mapRows} light={kLight} dark={kDark} picked={zip ? [zip] : []} height={640} opacity={0.65} pick={pick} focus={focus} onPick={setPick}
-                   ariaLabel={`Map of Seattle ZIP codes shaded by ${kWord}s per 1,000 rental homes`}
+                   ariaLabel={`Map of Seattle ZIP codes shaded by ${kWord}s per 1,000 rental homes${inSize}`}
                    hover={(r) => r.value != null
                      ? <><b>{r.id}</b><br /><span style={{ color: kColor, fontWeight: 600 }}>{fmt1(r.value)} {kWord}s per 1,000 homes</span>
                          {mostlyText(zipProblems.rows, r.id, kind) ? <> · {mostlyText(zipProblems.rows, r.id, kind)}</> : null}<br />
                          {plural(r.violations, kWord)}, {fmt(r.homes)} rental homes
                          <div style={{ marginTop: 6 }}><ProblemHover rows={zipProblems.rows} zip={r.id} kind={kind} /></div></>
-                     : <><b>{r.id}</b><br />Too few rental homes to compare ({fmt(r.homes)}).</>} />
+                     : <><b>{r.id}</b><br />Too few rental homes{inSize} to compare ({fmt(r.homes)}).</>} />
           <div>
-            <div className="rh-flabel">{isV ? "Violations" : "Complaints"} per 1,000 homes</div>
+            <div className="rh-flabel">{isV ? "Violations" : "Complaints"} per 1,000 homes{inSize}</div>
             <Legend light={kLight} dark={kDark} left="0" right={ranked.length ? fmt1(ranked[0].value) : ""} />
             <div style={{ marginTop: 14, display: "grid", gap: 6, fontSize: 13 }}>
-              <span className="rh-key"><span className="rh-swatch" style={{ background: C.noData }} />Too few rental homes</span>
+              <span className="rh-key"><span className="rh-swatch" style={{ background: C.noData }} />Too few rental homes{inSize}</span>
               {zip ? <span className="rh-key"><span className="rh-swatch" style={{ border: `2px solid ${C.picked}` }} />{zip}</span> : null}
             </div>
             <div className="rh-flabel" style={{ marginTop: 20 }}>Most {kWord}s</div>

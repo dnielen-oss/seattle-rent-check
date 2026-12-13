@@ -1220,3 +1220,20 @@ model, and the pages read its fields.
 - **Not changed:** the Housing ZIP map still ignores the Building size filter, as before (its query
   is run without the filters). The Explore pages' answer sentences ("biggest gap", "peak month",
   "rose most") still pick from model rows on the page.
+
+## 52. The Housing ZIP map follows the Building size filter
+
+#51 noted that the Housing page's ZIP map ignored the Building size filter: its queries ran without
+the filters. Now it follows it, like everything else. Only charts that compare the sizes (the Housing
+size grid, "Where do Seattle's renters live?") ignore it.
+
+- `zips_ranked` and `housing_city_rates` now get the page's filters, so the map, its ranked list, the
+  hover cards and the "Seattle: X per 1,000 homes" line all use the picked size.
+- With a size picked, the answer line, the legend title, the gray key and the hover say so, e.g.
+  "violations per 1,000 homes in houses", "Too few rental homes in houses".
+- The 500-home rule now counts homes of the picked size. ZIP codes that can be shown: 20 for houses,
+  19 for small apartment buildings, 23 for large ones (23 with no size picked).
+- Checked: with Houses picked, the top five (98105 13.8, 98133 11.5, 98103 8.3, 98106 8.0, 98199 7.6
+  per 1,000 homes) and Seattle (5.9) match DuckDB. With no size picked, the map is unchanged.
+- Scratch files: none were committed. The tracked scripts are the build, the site bundler and the
+  early analysis scripts cited in FEASIBILITY.md.
