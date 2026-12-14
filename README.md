@@ -94,3 +94,9 @@ A GitHub Action ([.github/workflows/refresh.yml](.github/workflows/refresh.yml))
 - *Optional:* a free Socrata app token can be added later as the repository secret
   `SOCRATA_APP_TOKEN` (Settings → Secrets and variables → Actions); the scripts use it if it is set.
   Never put a token in a file.
+
+## Future ideas
+
+- **More areas beyond Seattle.** Suggested by a tester (see [USER_TESTING.md](USER_TESTING.md)). Other
+  cities would need their own open data on rental registrations, code complaints and violations, and
+  crime, matched to the same ZIP code and area maps.

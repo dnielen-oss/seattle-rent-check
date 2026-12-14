@@ -27,6 +27,19 @@ last, and list the changes made because of it, with the commit ID.
   - Rentals, Housing Problems and Crime say the same: card titles, map lines and the ranked lists
     next to the maps cover the ZIP codes within the budget, not all of Seattle.
 
+---
+
+## Tester 2 (Dec 13, 2026), a friend testing the finished version
+
+- **Tasks:** found which ZIP codes are within a $2,000 budget, compared a ZIP code's crime with the
+  rest of Seattle, and checked a property for violations.
+- **What didn't work:** nothing; finished all tasks without trouble and found nothing confusing.
+- **What worked:** found the site very thorough, enjoyed the graphs, and would definitely use it when
+  moving.
+- **Their view:** suggested expanding the dashboard to more areas beyond Seattle.
+- **Changes made:** none needed for the tasks; expanding to more areas is listed as a future step in
+  the README ("Future ideas").
+
 <!-- Template for the next tester: copy it above this comment and fill it in.
 
 ---
