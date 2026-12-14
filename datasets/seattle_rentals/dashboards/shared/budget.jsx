@@ -38,6 +38,18 @@ export function useBudget(rawGivens) {
     const outShapes = max == null ? NONE : shapes.filter((s) => !inBudget.has(s.zip)).map((s) => ({ id: s.zip, shape: s.shape_geojson }));
     const line = max == null ? null
       : loaded ? `${fits.length} ZIP code${fits.length === 1 ? " has" : "s have"} typical rent at or under $${max.toLocaleString("en-US")}${approx ? ` (${approx} approximate)` : ""}.` : "…";
-    return { max, givens, inBudget, outShapes, line, count: fits.length, none: NONE };
-  }, [max, givens, fitKey, loaded, shapes.length]);
+    // The ZIP codes within the budget, cheapest first: the panel's buttons and the ZIP menu.
+    const zips = fits.map((r) => ({ zip: r.zip, rent: Number(r.median_rent), approx: !!r.rent_is_approximate }))
+      .sort((a, b) => a.rent - b.rent || a.zip.localeCompare(b.zip));
+    // What the page covers while a budget is set and no ZIP is picked: "these 3 ZIP codes" (one ZIP:
+    // its number). Card titles and answers say this instead of "Seattle".
+    const scope = max == null || picked ? null : !loaded ? "these ZIP codes"
+      : zips.length === 1 ? zips[0].zip : `these ${zips.length} ZIP codes`;
+    const money = (n) => `$${Math.round(n).toLocaleString("en-US")}`;
+    const lo = zips.length ? zips[0].rent : null, hi = zips.length ? zips[zips.length - 1].rent : null;
+    const rentRange = lo == null ? "–" : lo === hi ? money(lo) : `${money(lo)} – ${money(hi)}`;
+    // "in 98103" / "in these 3 ZIP codes" / "in Seattle"
+    const where = (zip) => (zip ? `in ${zip}` : scope ? `in ${scope}` : "in Seattle");
+    return { max, givens, inBudget, outShapes, line, count: fits.length, none: NONE, zips, scope, rentRange, where, rents };
+  }, [max, givens, fitKey, loaded, shapes.length, picked, rents.length]);
 }

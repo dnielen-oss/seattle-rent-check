@@ -86,14 +86,23 @@ html, body { background: ${C.bg} !important; color: ${C.text}; margin: 0; }
 .rh-tab:hover { color: #fff; }
 .rh-tab[aria-current="page"] { color: #fff; font-weight: 600; border-bottom-color: ${C.underline}; }
 .rh-filters { background: ${C.chrome}; border-bottom: 1px solid ${C.chromeLine}; }
-.rh-filters-inner { max-width: 1240px; margin: 0 auto; padding: 12px 24px 14px; box-sizing: border-box; display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+/* The controls spread over the bar's full width (aligned with the page column): the ZIP menu and the
+   address search grow, the gaps even out, and Clear filters sits at the right end. */
+.rh-filters-inner { max-width: 1240px; margin: 0 auto; padding: 12px 24px 14px; box-sizing: border-box; display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; justify-content: space-between; }
 .rh-filters-title { align-self: center; font-size: 15px; font-weight: 800; color: ${C.navy}; letter-spacing: .01em; padding-right: 4px; white-space: nowrap; }
+/* Bars with every filter (size and years too) need the full width at any screen size: no title there;
+   each control has its own label. */
+.rh-filters-title.rh-ft-full { display: none; }
 .rh-filters-title small { display: block; font-size: 12px; font-weight: 500; color: ${C.sub}; }
 .rh-flabel { color: ${C.sub}; margin-bottom: 4px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
-.rh-zip > * { background: transparent !important; border: 0 !important; margin: 0 !important; padding: 0 !important; }
+.rh-zip { flex: 1 1 110px; min-width: 100px; max-width: 220px; }
+.rh-zip:has(.rh-zip-own) { flex-basis: 170px; min-width: 170px; max-width: 240px; }
+.rh-zip > * { background: transparent !important; border: 0 !important; margin: 0 !important; padding: 0 !important; width: 100%; }
+.rh-zip label { display: flex; flex-direction: column; width: 100%; }
+.rh-zip-own { display: flex; flex-direction: column; }
 .rh-zip label, .rh-zip .dash-label { color: ${C.sub}; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
-.rh-zip select { font-size: 16px; min-width: 112px; min-height: 42px; border: 1px solid ${C.inputBorder} !important; border-radius: 8px !important; padding: 6px 10px; background: #fff; color: ${C.text}; }
-.rh-rent { display: flex; flex-direction: column; }
+.rh-zip select { width: 100%; font-size: 16px; min-width: 100px; min-height: 42px; border: 1px solid ${C.inputBorder} !important; border-radius: 8px !important; padding: 6px 10px; background: #fff; color: ${C.text}; }
+.rh-rent { display: flex; flex-direction: column; flex: none; }
 .rh-rent select { font-size: 16px; min-width: 96px; min-height: 42px; border: 1px solid ${C.inputBorder}; border-radius: 8px; padding: 6px 10px; background: #fff; color: ${C.text}; }
 .rh-clear { all: unset; cursor: pointer; min-height: 42px; box-sizing: border-box; padding: 0 12px; display: inline-flex; align-items: center; border-radius: 8px; white-space: nowrap;
   border: 1px solid ${C.navy}; color: ${C.navy}; background: #fff; font-size: 14px; font-weight: 700; }
@@ -103,17 +112,18 @@ html, body { background: ${C.bg} !important; color: ${C.text}; margin: 0; }
 .rh-howto { background: ${C.chrome}; border: 1px solid ${C.chromeLine}; border-left: 5px solid ${C.navy}; border-radius: 10px; padding: 10px 18px 10px; }
 .rh-howto h2 { margin: 0 0 6px; font-size: 18px; color: ${C.navy}; }
 /* 3 equal columns; circle and text top-aligned, each step one line at laptop width */
-.rh-howto .rh-steps { display: flex; flex-wrap: wrap; gap: 6px 34px; }
+.rh-howto .rh-steps { display: flex; flex-wrap: wrap; gap: 6px 34px; justify-content: center; }
 .rh-howto .rh-steps li { font-size: 16px; font-weight: 600; align-items: flex-start; line-height: 1.35; min-width: 0; gap: 9px; }
 .rh-howto .rh-steps li a { padding-top: 3px; }
 .rh-howto .rh-steps a { color: ${C.navy}; text-decoration: none; border-bottom: 1px dashed ${C.inputBorder}; }
 .rh-howto .rh-steps a:hover, .rh-howto .rh-steps a:focus-visible { border-bottom-style: solid; outline: none; }
+.rh-range { font-size: 24px; white-space: nowrap; } /* a rent range ("$1,457 – $1,556") on one line */
 .rh-tile .l2 { margin-top: 6px; font-size: 12.5px; color: ${C.sub}; line-height: 1.35; }
 .rh-howto .rh-steps li::before { width: 28px; height: 28px; font-size: 15px; background: ${C.navy}; }
 .rh-hint { margin: 0; font-size: 13px; color: ${C.sub}; background: ${C.chrome}; border-radius: 6px; padding: 6px 10px; line-height: 1.4; }
-.rh-howto .rh-words { display: flex; flex-wrap: wrap; gap: 2px 34px; margin-top: 8px; padding-top: 6px; border-top-color: ${C.chromeLine}; font-size: 14px; }
+.rh-howto .rh-words { display: flex; flex-wrap: wrap; gap: 2px 34px; justify-content: center; margin-top: 8px; padding-top: 6px; border-top-color: ${C.chromeLine}; font-size: 14px; }
 .rh-howto .rh-words b { display: inline; margin-right: 6px; font-size: 14px; }
-.rh-search { position: relative; flex: 0 1 210px; min-width: 160px; max-width: 100%; }
+.rh-search { position: relative; flex: 2 1 160px; min-width: 160px; max-width: 400px; }
 .rh-search input { width: 100%; box-sizing: border-box; min-height: 42px; font: inherit; font-size: 16px; padding: 6px 12px; border: 1px solid ${C.inputBorder}; border-radius: 8px; color: ${C.text}; background: #fff; }
 .rh-search input::placeholder { color: ${C.faint}; }
 .rh-results { position: absolute; z-index: 60; top: 100%; left: 0; right: 0; margin-top: 4px; background: #fff; border: 1px solid ${C.border}; border-radius: 8px;
@@ -160,7 +170,14 @@ html, body { background: ${C.bg} !important; color: ${C.text}; margin: 0; }
 .rh-scale-ends { display: flex; justify-content: space-between; font-size: 11px; color: ${C.sub}; margin-top: 3px; }
 .rh-rating-line { font-size: 13.5px; margin-top: 8px; }
 .rh-sel { background: ${C.card}; border-bottom: 1px solid ${C.border}; }
-.rh-sel.slim .rh-sel-inner { padding: 7px 24px; align-items: baseline; gap: 12px; font-size: 14px; color: ${C.sub}; }
+.rh-sel.slim .rh-sel-inner { padding: 7px 24px; align-items: baseline; gap: 6px 12px; flex-wrap: wrap; font-size: 14px; color: ${C.sub}; }
+/* Max rent: the ZIP codes within the budget as buttons (rent = navy), cheapest first. */
+.rh-budget-zips { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.rh-budget-zips button { all: unset; cursor: pointer; box-sizing: border-box; padding: 3px 11px; border: 1px solid ${C.rentDark}; border-radius: 999px; background: #fff;
+  color: ${C.rentDark}; font-size: 13.5px; line-height: 1.5; white-space: nowrap; }
+.rh-budget-zips button:hover { background: ${C.rentDark}; color: #fff; }
+.rh-budget-zips button:focus-visible { outline: 2px solid ${C.accent}; outline-offset: 2px; }
+.rh-budget-zips small { font-size: 11.5px; opacity: .85; }
 .rh-sel-inner { max-width: 1240px; margin: 0 auto; padding: 10px 24px; box-sizing: border-box; display: flex; gap: 22px; align-items: flex-start; }
 .rh-sel-head { flex: 0 0 210px; min-width: 0; }
 .rh-sel-mid { flex: 0 0 auto; display: grid; gap: 8px; min-width: 0; }
@@ -366,9 +383,9 @@ export function FilterBar({ givens, size = false, years = false, rent = false, e
   const clear = () => { zipG.set(""); sizeG.set(""); setYears("3"); setPick(""); setMaxrent("any"); setSearchKey((k) => k + 1); };
   return (
     <>
-      <div className="rh-filters-title">Filter this page<small>Pick one or more</small></div>
+      <div className={`rh-filters-title${size && years ? " rh-ft-full" : ""}`}>Filter this page<small>Pick one or more</small></div>
       {extra}
-      <ZipFilter />
+      {rent && maxrent && maxrent !== "any" ? <BudgetZipFilter max={Number(maxrent)} /> : <ZipFilter />}
       <BuildingSearch key={searchKey} givens={givens} />
       {size ? (
         <div>
@@ -400,6 +417,34 @@ export function selectedSize(givens) {
   const v = String((givens && givens.SIZE) || "").replace(/\\/g, "");
   const hit = SIZE_OPTIONS.find(([o]) => o && v.includes(o.split(" (")[0]));
   return hit ? hit[1].toLowerCase() === "houses" ? "houses" : `${hit[1].split(" ")[0].toLowerCase()} apartment buildings` : null;
+}
+
+// The ZIP menu while a max rent is set: ZIP codes within the budget first (cheapest first, with their
+// typical rent), then the ones over it, grayed out and marked "Over budget" (still selectable: a ZIP
+// picked here always wins over the budget). Needs budget_rents in the page's .malloy (shared/budget.jsx).
+function BudgetZipFilter({ max }) {
+  const zipG = useGiven("ZIP");
+  const q = useQuery({ query: "budget_rents" });
+  const all = (q.rows || []).map((r) => ({ zip: r.zip, rent: r.median_rent == null ? null : Number(r.median_rent), approx: !!r.rent_is_approximate }))
+    .sort((a, b) => (a.rent ?? 1e9) - (b.rent ?? 1e9) || a.zip.localeCompare(b.zip));
+  const fits = all.filter((r) => r.rent != null && r.rent <= max), over = all.filter((r) => !(r.rent != null && r.rent <= max));
+  const now = selectedZip({ ZIP: zipG.value }) || "";
+  const text = (r) => `${r.zip} · ${r.rent == null ? "no rent data" : `$${fmt(r.rent)}`}${r.approx ? " approx." : ""}`;
+  return (
+    <div className="rh-zip"><div className="rh-zip-own">
+      <div className="rh-flabel">ZIP code</div>
+      <select value={now} onChange={(e) => zipG.set(e.target.value)} aria-label="ZIP code (with typical rent)">
+        <option value="">All within budget</option>
+        {now && !all.some((r) => r.zip === now) ? <option value={now}>{now}</option> : null}
+        <optgroup label={`At or under $${fmt(max)}`}>
+          {fits.map((r) => <option key={r.zip} value={r.zip}>{text(r)}</option>)}
+        </optgroup>
+        <optgroup label="Over budget">
+          {over.map((r) => <option key={r.zip} value={r.zip} style={{ color: C.faint }}>{text(r)} · Over budget</option>)}
+        </optgroup>
+      </select>
+    </div></div>
+  );
 }
 
 // The ZIP menu (malloyyo's own control, restyled).

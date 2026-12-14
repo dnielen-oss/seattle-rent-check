@@ -176,10 +176,16 @@ export default function Dashboard({ givens: rawGivens }) {
   }, [kinds.rows]);
 
   const filtersBar = <FilterBar givens={rawGivens} rent />;
+  // What the cards cover: the areas around a ZIP, around the ZIP codes within the max rent, or Seattle.
+  const around = zip || budget.scope;
+  const cover = around ? `around ${around}` : "in Seattle";
+  const budgetAreas = !zip && budget.scope ? zipAreas.rows.map((r) => r.beat) : [];
+  const budgetTop = budgetAreas.length ? [...mapRows].filter((r) => budgetAreas.includes(r.id)).sort((a, b) => b.violent - a.violent)[0] : null;
+  const topHere = zip ? mineTop : budget.scope ? budgetTop : topViolent;
 
   return (
     <PageShell current="crime" filtersBar={filtersBar}
-               panel={<SelectionPanel givens={rawGivens} budgetLine={budget.line} />}>
+               panel={<SelectionPanel givens={rawGivens} budgetLine={budget.line} budgetZips={budget.max == null ? null : budget.zips} />}>
       <header>
         <h1>Crime in Seattle</h1>
         <p className="rh-lead">See if crime is going up, where it happens, and what kinds are reported.</p>
@@ -192,17 +198,17 @@ export default function Dashboard({ givens: rawGivens }) {
       <FriendlyError errors={[trend.error, cards.error, areas.error, kinds.error]} />
 
       <div className="rh-tiles" id="cards">
-        <Tile q={zip ? "Property crimes a year nearby" : "Property crimes a year"} color={C.propertyText}
+        <Tile q={`Property crimes a year ${cover}`} color={C.propertyText}
               value={card ? fmt(card.property_per_year) : "…"}
-              line={zip ? `In the areas around ${zip}.` : "Theft, burglary, car theft and more."} />
-        <Tile q="Violent crime vs. last year" color={C.violent}
+              line={around ? `In the areas around ${around}.` : "Theft, burglary, car theft and more."} />
+        <Tile q={`Violent crime vs. last year, ${cover}`} color={C.violent}
               value={vPct == null ? "…" : Math.abs(vPct) < 3 ? "Same" : `${vPct > 0 ? "+" : ""}${vPct}%`}
               line={vPct == null ? "" : `Last 12 months vs. the 12 before (${vPct > 0 ? "+" : ""}${vPct}%).`} />
-        <Tile q="Most common crime" color={C.propertyText} value={<span style={{ fontSize: 24 }}>{topKind ? topKind.plain_type : "…"}</span>}
+        <Tile q={`Most common crime ${cover}`} color={C.propertyText} value={<span style={{ fontSize: 24 }}>{topKind ? topKind.plain_type : "…"}</span>}
               line={topKind && totalKinds ? `About ${rounded(topKind.n)} a year, ${Math.round((100 * topKind.n) / totalKinds)}% of all crimes.` : ""} />
-        <Tile q={zip ? "Area with the most violent crime nearby" : "Area with the most violent crime"} color={C.violent}
-              value={<span style={{ fontSize: 20, lineHeight: 1.2, display: "block" }}>{(zip ? mineTop : topViolent)?.name || "…"}</span>}
-              line={(zip ? mineTop : topViolent) ? `${fmt((zip ? mineTop : topViolent).violent)} violent crimes a year.` : ""} />
+        <Tile q={`Area with the most violent crime ${cover}`} color={C.violent}
+              value={<span style={{ fontSize: 20, lineHeight: 1.2, display: "block" }}>{topHere?.name || "…"}</span>}
+              line={topHere ? `${fmt(topHere.violent)} violent crimes a year.` : ""} />
       </div>
 
       <section className="rh-card" id="areamap">
@@ -229,7 +235,7 @@ export default function Dashboard({ givens: rawGivens }) {
             {zip ? <div style={{ marginTop: 12, fontSize: 13 }}><span className="rh-key"><span className="rh-swatch" style={{ border: `2px solid ${C.picked}` }} />Areas around {zip}</span></div> : null}
             <div className="rh-flabel" style={{ marginTop: 20 }}>Most {kind} crime</div>
             <RankedList label={`Areas with the most ${kind} crime`} pick={pick} setPick={setPick} setFocus={setFocus}
-              items={ranked.slice(0, 5).map((r) => ({ id: r.id, title: r.name, sub: `${fmt(r.value)} a year` }))} />
+              items={ranked.filter((r) => !budget.scope || budgetAreas.includes(r.id)).slice(0, 5).map((r) => ({ id: r.id, title: r.name, sub: `${fmt(r.value)} a year` }))} />
             <p className="rh-note">Seattle average: {fmt(avg)} a year. Click an area to zoom to it; hover the map for any area.</p>
           </div>
         </div>

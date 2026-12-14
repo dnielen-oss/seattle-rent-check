@@ -28,7 +28,8 @@ const COMPLAINT_SCALE = scale(C.housingSoft, C.complaint);
 const RENT_LIGHT = C.rentLight, RENT_SCALE = [[0, C.rentLight], [0.5, C.rentMid], [1, C.rentDark]]; // rent layer: ZIP codes in navy
 
 // ── At a glance: every card = what is counted, the big number, one plain line ───────────────
-function AtAGlance({ h, city, crime, cityAvg, zip, zipBeats, recent, rent, rentMoe, rentApprox, mixRow, seattleRent, rentYears, loading, probRows }) {
+// scope: "these 3 ZIP codes" while a max rent is set and no ZIP is picked (shared/budget.jsx), else null.
+function AtAGlance({ h, city, crime, cityAvg, zip, zipBeats, recent, rent, rentMoe, rentApprox, mixRow, seattleRent, rentYears, loading, probRows, scope = null, rentRange = null }) {
   const k = (row, name) => row && Number(recent ? row[`${name}_3y`] : row[name]);
   const when = recent ? "in the last 3 years" : "since 2003";
   const money = (n) => (n == null ? "–" : `$${fmt(n)}`);
@@ -41,22 +42,28 @@ function AtAGlance({ h, city, crime, cityAvg, zip, zipBeats, recent, rent, rentM
   const mixKind = zip && mixRow ? mixRow[recent ? "mix_3y" : "mix_all"] : "";
   const mix = mixKind === "large" ? "Mostly large apartment buildings here: more have a violation, fewer per home."
     : mixKind === "small" ? "Mostly houses and small apartment buildings here: fewer have a violation, more per home." : "";
+  // Every card title says what it covers: a ZIP, the ZIP codes within the budget, or Seattle.
+  const where = zip ? `in ${zip}` : scope ? `in ${scope}` : "in Seattle";
+  const around = zip || scope;
+  const crimeOk = crime && crime.violent_per_year != null; // empty for a moment while the budget's rents load
   return (
     <div className="rh-tiles rh-tiles4">
-      <Tile q={zip ? `Typical rent in ${zip}` : "Typical rent in Seattle"} color={C.rentDark}
-            value={rent != null ? money(rent) : "…"} unit={zip && rentApprox ? `± $${fmt(rentMoe)} a month` : "a month"}
+      <Tile q={`Typical rent ${where}`} color={C.rentDark}
+            value={!zip && scope ? <span className="rh-range">{rentRange || "…"}</span> : rent != null ? money(rent) : "…"} unit={zip && rentApprox ? `± $${fmt(rentMoe)} a month` : "a month"}
             line={zip && rentApprox ? `Approximate: wide margin. Seattle: ${money(seattleRent)}.`
-              : zip && seattleRent ? `Seattle: ${money(seattleRent)}. Per ZIP code, ${rentYears}.` : `Rent paid by renters, ${rentYears || "2020–2024"}.`} />
-      <Tile q="Rental properties" loading={loading}
+              : (zip || scope) && seattleRent ? `Seattle: ${money(seattleRent)}. Per ZIP code, ${rentYears}.` : `Rent paid by renters, ${rentYears || "2020–2024"}.`} />
+      <Tile q={`Rental properties ${where}`} loading={loading}
             value={h ? fmt(h.building_count) : "…"}
             line={h ? `About ${rounded(h.unit_count)} rental homes.` : ""} />
-      <Tile q="Violations" color={C.violation} loading={loading}
+      <Tile q={`Violations ${where}`} color={C.violation} loading={loading}
             value={h ? per1000(vN, h.unit_count) : "…"} unit="per 1,000 homes"
-            line={h ? `About ${rounded(vN)} ${when}, at ${share} in 100 properties.${zip && city ? ` Seattle: ${per1000(k(city, "violation_count"), city.unit_count)}.` : ""}` : ""}
+            line={h ? `About ${rounded(vN)} ${when}, at ${share} in 100 properties.${(zip || scope) && city ? ` Seattle: ${per1000(k(city, "violation_count"), city.unit_count)}.` : ""}` : ""}
             line2={<>{vTypes}{mix ? <div className="rh-mix">{mix}</div> : null}</>} />
-      <Tile q={zip ? "Violent crimes a year nearby" : "Violent crimes a year"} color={C.violent} loading={loading}
-            value={crime ? fmt(crime.violent_per_year) : "…"}
-            line={crime ? (zip ? `In the ${plural(zipBeats.length, "area")} around ${zip}.` : `Plus about ${rounded(crime.property_per_year)} property crimes.`) : ""} />
+      <Tile q={around ? `Violent crimes a year around ${around}` : "Violent crimes a year in Seattle"} color={C.violent} loading={loading}
+            value={crimeOk ? fmt(crime.violent_per_year) : "…"}
+            line={crimeOk ? (zip ? `In the ${plural(zipBeats.length, "area")} around ${zip}.`
+              : scope ? `In the ${plural(crime.beat_count, "area")} around them. Plus about ${rounded(crime.property_per_year)} property crimes.`
+              : `Plus about ${rounded(crime.property_per_year)} property crimes.`) : ""} />
     </div>
   );
 }
@@ -343,7 +350,7 @@ function NeighborhoodMap({ givens, zip, zipBeats, beats, water, recent, cityAvg,
 
 // ── Buildings ────────────────────────────────────────────────────────────────────────────────
 const STEP = 20;
-function Buildings({ givens, zip, recent }) {
+function Buildings({ givens, zip, recent, where = "" }) {
   const q = useQuery({ query: recent ? "top_buildings_3y" : "top_buildings_all", givens });
   const [shownN, setShownN] = useState(STEP);
   const goTo = useGoTo();
@@ -354,7 +361,7 @@ function Buildings({ givens, zip, recent }) {
   return (
     <section className="rh-card" id="buildings">
       <h3>Which properties have the most violations?</h3>
-      <p className="rh-answer">{recent ? "Last 3 years" : "Since 2003"}. Click a property to see its record.</p>
+      <p className="rh-answer">{recent ? "Last 3 years" : "Since 2003"}{where ? `, ${where}` : ""}. Click a property to see its record.</p>
       <FriendlyError errors={[q.error]} what="The list" />
       <table className="rh-table">
         <thead>
@@ -480,6 +487,10 @@ export default function Dashboard({ givens: rawGivens }) {
       // What the map shows for the ZIP (the cards above have its totals).
       const around = beats.filter((b) => zipBeats.some((z) => z.beat === b.beat)).sort((a, b) => b.violent_per_year - a.violent_per_year)[0];
       answer = <>The amber outline marks the areas around {zip}.{around ? <> Violent crime is highest in <b style={{ color: C.violent }}>{around.area_name}</b>.</> : null}</>;
+    } else if (budget.scope) {
+      // A max rent is set: ZIP codes over it are dimmed; the ranking covers only the ones within it.
+      const zips = (byZipQ.rows || []).slice(0, 2).map((r) => r.zip);
+      answer = <>ZIP codes over your max rent are dimmed.{budget.count > 2 && zips.length === 2 ? <> Of {budget.scope}, violations are most common in <b style={{ color: C.violation }}>{zips[0]} and {zips[1]}</b>.</> : null}</>;
     } else {
       const zips = (byZipQ.rows || []).slice(0, 2).map((r) => r.zip);
       answer = <>Violent crime is highest downtown.{zips.length === 2 ? <> Violations are most common in <b style={{ color: C.violation }}>{zips[0]} and {zips[1]}</b>.</> : null}</>;
@@ -491,7 +502,7 @@ export default function Dashboard({ givens: rawGivens }) {
 
   return (
     <PageShell current="overview" filtersBar={filtersBar}
-               panel={<SelectionPanel givens={rawGivens} budgetLine={budget.line} />}>
+               panel={<SelectionPanel givens={rawGivens} budgetLine={budget.line} budgetZips={budget.max == null ? null : budget.zips} />}>
       <header>
         <h1>Where should I rent in Seattle?</h1>
         <p className="rh-lead">Check a property's problems and nearby crime before you sign a lease.</p>
@@ -510,14 +521,15 @@ export default function Dashboard({ givens: rawGivens }) {
       <AtAGlance h={h} city={city} crime={crime} cityAvg={cityAvg} zip={zip} zipBeats={zipBeats} recent={recent}
                  rent={rent} rentMoe={zipRent ? Number(zipRent.rent_moe) : null} rentApprox={!!(zipRent && zipRent.rent_is_approximate)}
                  mixRow={(mixQ.rows || [])[0]} seattleRent={seattleRent} rentYears={dates && dates.rent_years}
-                 loading={ovQ.loading || crimeQ.loading} probRows={zipProbQ.rows || []} />
+                 loading={ovQ.loading || crimeQ.loading} probRows={zipProbQ.rows || []}
+                 scope={budget.scope} rentRange={budget.rentRange} />
       <NeighborhoodMap givens={givens} zip={zip} zipBeats={zipBeats} beats={beats} water={water} recent={recent}
                        cityAvg={cityAvg} answer={answer} rents={rentAllQ.rows || []} zipShapes={zipShapesQ.rows || []}
                        seattleRent={seattleRent} housingKind={housingKind} setHousingKind={setHousingKind}
                        zipRates={zipViolQ.rows || []} zipProbs={zipProbQ.rows || []}
                        zipHomes={new Map((zipCrimeQ.rows || []).map((r) => [r.zip, Number(r.rental_homes)]))}
                        outZips={outZips} />
-      <Buildings givens={givens} zip={zip} recent={recent} />
+      <Buildings givens={givens} zip={zip} recent={recent} where={zip || budget.scope ? budget.where(zip) : ""} />
       <About dates={dates} />
     </PageShell>
   );

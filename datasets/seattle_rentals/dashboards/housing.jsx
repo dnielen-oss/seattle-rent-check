@@ -135,7 +135,7 @@ export default function Dashboard({ givens: rawGivens }) {
   const peak = heat.rows.length ? heat.rows.reduce((a, b) => (Number(b.complaint_count) > Number(a.complaint_count) ? b : a)) : null;
   const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
   const open = openQ.rows[0];
-  const where = zip ? `in ${zip}` : "in Seattle";
+  const where = budget.where(zip); // "in 98103", "in these 3 ZIP codes" (max rent) or "in Seattle"
   const when = recent ? "Last 3 years" : "Since 2003";
 
   // Trend: last 3 years vs the 3 before.
@@ -178,7 +178,7 @@ export default function Dashboard({ givens: rawGivens }) {
 
   return (
     <PageShell current="housing" filtersBar={filtersBar}
-               panel={<SelectionPanel givens={rawGivens} budgetLine={budget.line} />}>
+               panel={<SelectionPanel givens={rawGivens} budgetLine={budget.line} budgetZips={budget.max == null ? null : budget.zips} />}>
       <header>
         <h1>Housing problems at rentals</h1>
         <p className="rh-lead">See how housing problems change, what they are, and where they happen.</p>
@@ -191,16 +191,16 @@ export default function Dashboard({ givens: rawGivens }) {
       <FriendlyError errors={[byYear.error, types.error, zips.error, shapes.error, openQ.error, zipProblems.error, heat.error, bySize.error]} />
 
       <div className="rh-tiles" id="cards">
-        <Tile q="Change in violations" color={C.violation}
+        <Tile q={`Change in violations ${where}`} color={C.violation}
               value={vPct == null ? "…" : `${vPct > 0 ? "+" : ""}${vPct}%`}
               line={lastYear ? `${fmt(vNow)} in ${lastYear - 2}–${lastYear}, ${fmt(vBefore)} in ${lastYear - 5}–${lastYear - 3}.` : ""} />
-        <Tile q="Most common violation" color={C.violation} value={<span style={{ fontSize: 22 }}>{topV ? topV.problem : "…"}</span>}
+        <Tile q={`Most common violation ${where}`} color={C.violation} value={<span style={{ fontSize: 22 }}>{topV ? topV.problem : "…"}</span>}
               line={topV ? `${Math.round(100 * topV.v)}% of violations, ${when.toLowerCase()}.` : ""}
               line2={topV ? then(byV[1], "v").trim() : ""} />
-        <Tile q="Most common complaint" color={C.complaintText} value={<span style={{ fontSize: 22 }}>{topC ? topC.problem : "…"}</span>}
+        <Tile q={`Most common complaint ${where}`} color={C.complaintText} value={<span style={{ fontSize: 22 }}>{topC ? topC.problem : "…"}</span>}
               line={topC ? `${Math.round(100 * topC.c)}% of complaints, ${when.toLowerCase()}.` : ""}
               line2={topC ? then(byC[1], "c").trim() : ""} />
-        <Tile q="Violations still open" color={C.violation} value={open ? fmt(open.open_violation_count) : "…"}
+        <Tile q={`Violations still open ${where}`} color={C.violation} value={open ? fmt(open.open_violation_count) : "…"}
               line={open ? `Not yet marked done. ${fmt(open.open_3y)} opened in the last 3 years.` : ""} />
       </div>
 
@@ -233,7 +233,7 @@ export default function Dashboard({ givens: rawGivens }) {
             </div>
             <div className="rh-flabel" style={{ marginTop: 20 }}>Most {kWord}s</div>
             <RankedList label={`ZIP codes with the most ${kWord}s`} isZip pick={pick} setPick={setPick} setFocus={setFocus}
-              items={ranked.slice(0, 5).map((r) => ({ id: r.id, title: r.id,
+              items={ranked.filter((r) => !budget.scope || budget.inBudget.has(r.id)).slice(0, 5).map((r) => ({ id: r.id, title: r.id,
                 sub: <>{fmt1(r.value)} per 1,000 homes{mostlyText(zipProblems.rows, r.id, kind) ? ` · ${mostlyText(zipProblems.rows, r.id, kind)}` : ""}</> }))} />
             <p className="rh-note">Seattle: {cityRate ? fmt1(cityRate) : "–"} per 1,000 homes. {when}. Click a ZIP to zoom to it.</p>
           </div>
@@ -277,7 +277,7 @@ export default function Dashboard({ givens: rawGivens }) {
             : bySize.loading ? "Loading…" : "Too few records here to compare."}
         </p>
         <Chart rows={bySize.rows} spec={sizeSpec} />
-        <p className="rh-note">Each column adds up to 100%: the share of that size's complaints and violations by type {zip ? `in ${zip}` : "in Seattle"}, {when.toLowerCase()}. "Other / not described" is left out. This chart shows every size.</p>
+        <p className="rh-note">Each column adds up to 100%: the share of that size's complaints and violations by type {where}, {when.toLowerCase()}. "Other / not described" is left out. This chart shows every size.</p>
       </section>
 
 

@@ -117,7 +117,8 @@ export default function Dashboard({ givens: rawGivens }) {
   // Most common violation type per ZIP (this page has no Violations/Complaints switch).
   const zipProblems = useRows(years === "3" ? "zip_problems_3y" : "zip_problems_all", givens);
   const mostly = (z) => mostlyText(zipProblems.rows, z, "violation");
-  const where = zip ? `in ${zip}` : "in Seattle";
+  const where = budget.where(zip); // "in 98103", "in these 3 ZIP codes" (max rent) or "in Seattle"
+  const part = !!(zip || budget.scope); // the page covers part of Seattle: compare with Seattle
   // Rent vs violations per ZIP, and how closely they go together (both from the model).
   const rv = useRows("rent_vs_violations", givens);
   const link = useRows("rent_violation_link", givens).rows[0];
@@ -176,7 +177,7 @@ export default function Dashboard({ givens: rawGivens }) {
 
   return (
     <PageShell current="rentals" filtersBar={filtersBar}
-               panel={<SelectionPanel givens={rawGivens} budgetLine={budget.line} />}>
+               panel={<SelectionPanel givens={rawGivens} budgetLine={budget.line} budgetZips={budget.max == null ? null : budget.zips} />}>
       <header>
         <h1>Rental properties</h1>
         <p className="rh-lead">See what kinds of rentals there are, where they are, and how many had problems.</p>
@@ -189,16 +190,16 @@ export default function Dashboard({ givens: rawGivens }) {
       <FriendlyError errors={[sizes.error, sizesAll.error, byZip.error, shapes.error]} />
 
       <div className="rh-tiles" id="cards">
-        <Tile q="Rental homes" value={totalH ? fmt(totalH) : "…"}
-              line={totals ? (zip && allHomes ? `In ${fmt(totals.building_count)} properties, ${pctOf(totalH, allHomes)}% of Seattle's rental homes.` : `In ${fmt(totals.building_count)} rental properties.`) : ""} />
-        <Tile q={zip ? `Typical rent in ${zip}` : "Typical rent in Seattle"} color={C.rentDark}
-              value={zip ? (rents.get(zip) ? rentText(rents.get(zip)) : "–") : rentInfo ? `$${fmt(rentInfo.seattle_median_rent)}` : "…"}
+        <Tile q={`Rental homes ${where}`} value={totalH ? fmt(totalH) : "…"}
+              line={totals ? (part && allHomes ? `In ${fmt(totals.building_count)} properties, ${pctOf(totalH, allHomes)}% of Seattle's rental homes.` : `In ${fmt(totals.building_count)} rental properties.`) : ""} />
+        <Tile q={`Typical rent ${where}`} color={C.rentDark}
+              value={zip ? (rents.get(zip) ? rentText(rents.get(zip)) : "–") : budget.scope ? <span className="rh-range">{budget.rentRange}</span> : rentInfo ? `$${fmt(rentInfo.seattle_median_rent)}` : "…"}
               unit="a month"
-              line={zip && rentInfo ? `Seattle: $${fmt(rentInfo.seattle_median_rent)}.` : "Rent paid by renters, including utilities."} />
-        <Tile q="Rental homes in buildings with 50+" value={big ? `${pctOf(big.homes, totalH)}%` : "…"}
+              line={part && rentInfo ? `Seattle: $${fmt(rentInfo.seattle_median_rent)}.` : "Rent paid by renters, including utilities."} />
+        <Tile q={`Rental homes ${where} in buildings with 50+`} value={big ? `${pctOf(big.homes, totalH)}%` : "…"}
               line={big ? `${fmt(big.buildings)} properties have 50 or more homes.` : ""} />
-        <Tile q="Homes per property" value={totals ? fmt1(totals.homes_per_property) : "…"} unit="on average"
-              line={zip && allHomes ? `Seattle: ${fmt1(allHomes / zr.reduce((a, r) => a + r.buildings, 0))}.` : "Houses count as 1 home."} />
+        <Tile q={`Homes per property ${where}`} value={totals ? fmt1(totals.homes_per_property) : "…"} unit="on average"
+              line={part && allHomes ? `Seattle: ${fmt1(allHomes / zr.reduce((a, r) => a + r.buildings, 0))}.` : "Houses count as 1 home."} />
       </div>
 
       <section className="rh-card" id="zipmap">
@@ -213,6 +214,11 @@ export default function Dashboard({ givens: rawGivens }) {
                 : <>Darker ZIP codes have higher typical rent. Click one for its ratings.</>) : "Loading…")
             : zr.length ? (zip && mine
               ? <>{zip} has {rounded(mine.homes)} rental homes, {pctOf(mine.homes, allHomes)}% of Seattle's.</>
+              : budget.scope ? (() => {
+                  // A max rent is set: the ZIP codes over it are dimmed; name the biggest one within it.
+                  const top = zr.find((r) => budget.inBudget.has(r.zip));
+                  return <>ZIP codes over your max rent are dimmed.{top && budget.count > 1 ? <> Of {budget.scope}, {top.zip} has the most rental homes ({rounded(top.homes)}).</> : null}</>;
+                })()
               : <>Rentals are most packed in and around downtown.</>)
             : "Loading…"}
         </p>
@@ -235,8 +241,8 @@ export default function Dashboard({ givens: rawGivens }) {
             <RankedList label={layer === "rent" ? "ZIP codes with the highest typical rent" : "ZIP codes with the most rental homes"}
               isZip pick={pick} setPick={setPick} setFocus={setFocus}
               items={layer === "rent"
-                ? byRent.slice(0, 5).map((r) => ({ id: r.id, title: r.id, sub: `$${fmt(r.rent)} a month${mostly(r.id) ? ` · ${mostly(r.id)}` : ""}` }))
-                : zr.slice(0, 5).map((r) => ({ id: r.zip, title: r.zip, sub: `${rounded(r.homes)} homes${mostly(r.zip) ? ` · ${mostly(r.zip)}` : ""}` }))} />
+                ? byRent.filter((r) => !budget.scope || budget.inBudget.has(r.id)).slice(0, 5).map((r) => ({ id: r.id, title: r.id, sub: `$${fmt(r.rent)} a month${mostly(r.id) ? ` · ${mostly(r.id)}` : ""}` }))
+                : zr.filter((r) => !budget.scope || budget.inBudget.has(r.zip)).slice(0, 5).map((r) => ({ id: r.zip, title: r.zip, sub: `${rounded(r.homes)} homes${mostly(r.zip) ? ` · ${mostly(r.zip)}` : ""}` }))} />
             <p className="rh-note">{layer === "rent" ? `Rent paid, ${rentInfo ? rentInfo.rent_years : "2020–2024"}. Ranked: ZIPs with 500+ rental homes. Gray: approximate rent (margin over 10%). "Mostly": most common violation type.` : `"Mostly": most common violation type, ${years === "3" ? "last 3 years" : "since 2003"}. Click a ZIP to zoom to it.`}</p>
           </div>
         </div>
@@ -244,7 +250,7 @@ export default function Dashboard({ givens: rawGivens }) {
 
       <div className="rh-pair">
       <section className="rh-card" id="kinds">
-        <h3>Where do Seattle's renters live?</h3>
+        <h3>{budget.scope && !zip ? `Where do renters in ${budget.scope} live?` : "Where do Seattle's renters live?"}</h3>
         <p className="rh-answer">
           {topH ? <><b>{topH.pct}</b> live in <b>{topH.name.toLowerCase()}</b>{zip ? ` in ${zip}` : ""}.</> : "Loading…"}
         </p>

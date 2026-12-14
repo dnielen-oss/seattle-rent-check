@@ -7,7 +7,7 @@
 // (violent crime, property crime, violations; never combined) and the workers-and-visitors note. No
 // rent or problem types here: the cards show those (DECISIONS.md #36). Queries: panel_* in each page's .malloy (DECISIONS.md #33).
 import React, { useState } from "react";
-import { useQuery } from "@malloyyo/dashboard";
+import { useGiven, useQuery } from "@malloyyo/dashboard";
 import { C, fmt, plural, selectedZip, rounded, milesText } from "./ui.jsx";
 import { usePick } from "./ranked.jsx";
 
@@ -42,8 +42,9 @@ function Rating({ label, color, step, title, loading }) {
   );
 }
 
-export function SelectionPanel({ givens, fallbackZip = null, budgetLine = null }) {
+export function SelectionPanel({ givens, fallbackZip = null, budgetLine = null, budgetZips = null }) {
   const [open, setOpen] = useState(true);
+  const zipG = useGiven("ZIP");
   const [pick] = usePick();
   const zipsQ = useQuery({ query: "panel_zips" });
   const crimeQ = useQuery({ query: "panel_crime" });
@@ -95,7 +96,22 @@ export function SelectionPanel({ givens, fallbackZip = null, budgetLine = null }
     return (
       <section className="rh-sel slim" aria-label="Your selection" aria-live="polite">
         <div className="rh-sel-inner"><span className="rh-sel-k">Your selection</span>
-          <span>{budgetLine ? <>{budgetLine} Pick one to see how it rates.</> : "Showing all of Seattle. Pick a ZIP code to see how it rates."}</span></div>
+          {budgetLine ? (
+            <>
+              <span>{budgetLine} {budgetZips && budgetZips.length ? "Pick one to see how it rates:" : budgetZips && budgetLine !== "…" ? "Try a higher max rent." : ""}</span>
+              {/* The ZIP codes within the budget, cheapest first; a click selects the ZIP. */}
+              {budgetZips && budgetZips.length ? (
+                <span className="rh-budget-zips">
+                  {budgetZips.map((z) => (
+                    <button key={z.zip} type="button" onClick={() => zipG.set(z.zip)}
+                            title={z.approx ? `Typical rent in ${z.zip}: about $${fmt(z.rent)} a month (approximate: wide margin)` : `Typical rent in ${z.zip}: $${fmt(z.rent)} a month`}>
+                      <b>{z.zip}</b> · ${fmt(z.rent)}{z.approx ? <small> approx.</small> : null}
+                    </button>
+                  ))}
+                </span>
+              ) : null}
+            </>
+          ) : <span>Showing all of Seattle. Pick a ZIP code to see how it rates.</span>}</div>
       </section>
     );
   }
