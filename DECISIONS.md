@@ -1290,3 +1290,50 @@ buildings, so it never needs the unit.
   as an environment variable (never in code or commits). The bot commits as github-actions[bot] with
   GitHub's no-reply address.
 - The "Updated" date in "About this data" is `build_info.built_on`, set by each build.
+
+## 55. The refresh runs without a Socrata app token
+
+**Decision.** The daily refresh downloads Seattle Open Data without an app token, by choice. No secret
+is set up, and the run log no longer warns about it (it prints one info line instead).
+
+**Why it is safe.**
+- The data is public. Socrata's token only raises the request limit for one caller; it gives no access
+  to anything else, so not having one hides nothing and changes no number.
+- The load is small: one run a day, three datasets, about a dozen pages of 50,000 rows. Unauthenticated
+  callers are limited per IP address over a rolling window, and this stays far below it.
+- If a request is throttled anyway (HTTP 429), or the server or connection fails (5xx, timeout,
+  dropped connection), `scripts/socrata.py` waits and tries again: 15, 30, 60, 120 and 180 seconds
+  (or the server's Retry-After, if longer), about 6 minutes in all. Each retry is printed in the log.
+- If it still fails, the download stops with an error, the run stops before committing, and the live
+  site keeps the previous data (the safety checks in #54). A partial download can't slip through: the
+  row-count check stops any table under 80% of the last commit's rows.
+- Nothing to create, store or rotate: there is no secret to leak.
+
+**Kept for later.** The code still uses `SOCRATA_APP_TOKEN` from the environment (sent as `X-App-Token`)
+if one is ever added as a repository secret; the workflow passes the secret through when it exists.
+
+## 56. Max rent names its ZIP codes; card titles say what they cover; filter bar uses the full width
+
+From the first user test (USER_TESTING.md, Tester 1): with a Max rent set, the site said how many ZIP
+codes fit the budget but not which, and the rent card still showed Seattle's rent.
+
+- **Your selection** lists the ZIP codes within the budget as buttons with their typical rent
+  ("98108 · $1,465"), cheapest first; a click selects the ZIP. With none in budget it says to try a
+  higher max rent. (`shared/budget.jsx` returns the list, sorted by rent.)
+- **Cards say what they cover.** Every card title ends with where it applies: "in 98103", "in these 3
+  ZIP codes" (Max rent set, no ZIP picked) or "in Seattle"; crime cards say "around …". The rent card
+  under a budget shows the range of the ZIP codes' typical rents ("$1,457 – $1,556") with Seattle's as
+  the comparison. Main page: the map line and the property list say they cover the budget's ZIP codes.
+  Rentals, Housing Problems and Crime: the ranked lists next to the maps keep only the budget's ZIP
+  codes (Crime: the areas around them); the Rentals map line names the biggest budget ZIP.
+- **ZIP menu follows the budget.** While a Max rent is set, the menu is our own list from
+  `budget_rents`: "All within budget", the ZIP codes at or under it (cheapest first, with rent), then
+  the rest under "Over budget", grayed out. Those stay selectable: a picked ZIP always wins (#40).
+  With no budget, malloyyo's own ZIP control is used as before.
+- **How to use this page:** the three steps and the Complaint/Violation line are centered in the box;
+  the title stays left.
+- **Filter bar:** the controls spread over the full bar (`justify-content: space-between`), aligned
+  with the page column; the ZIP menu and address search grow into spare width, and Clear filters sits
+  at the right end. Flex bases are small enough that Where to Rent, Rentals and Housing Problems stay
+  on one row at 1280–1440 px; those bars no longer show the "Filter this page" label (each control has
+  its own label; it already hid at 1121–1340 px). Crime and the property page keep it.

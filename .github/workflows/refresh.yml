@@ -34,6 +34,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
+      # No token by design (DECISIONS.md #55). If a SOCRATA_APP_TOKEN secret is ever added, it is used.
       SOCRATA_APP_TOKEN: ${{ secrets.SOCRATA_APP_TOKEN }}
       MALLOYYO_NO_UPDATE_CHECK: "1"
     steps:
@@ -85,7 +86,7 @@ jobs:
       - name: Download daily sources (violations, rentals, crime)
         working-directory: scripts
         run: |
-          if [ -z "$SOCRATA_APP_TOKEN" ]; then echo "::warning::SOCRATA_APP_TOKEN is not set; downloads may be throttled"; fi
+          if [ -z "$SOCRATA_APP_TOKEN" ]; then echo "Using Seattle's public data without an app token (by design, DECISIONS.md #55)."; fi
           python 03_fetch_raw.py violations rentals crime
 
       - name: Check downloads

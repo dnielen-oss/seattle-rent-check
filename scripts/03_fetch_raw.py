@@ -13,7 +13,7 @@ Usage:
 - schools: public, charter and private school locations (City of Seattle GIS).
 - supermarkets: OpenStreetMap supermarkets in and around Seattle (Overpass API), for distances.
 
-Set SOCRATA_APP_TOKEN in the environment to use an app token (optional).
+No app token is needed (DECISIONS.md #55); if SOCRATA_APP_TOKEN is set in the environment, it is used.
 """
 import sys
 import time

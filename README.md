@@ -16,6 +16,8 @@ building or street feels to live in.
 Pages: **Where to Rent** (map and ratings), **Rentals**, **Housing Problems**, **Crime**, and a page
 for each property.
 
+What testers found and what changed because of it: [USER_TESTING.md](USER_TESTING.md).
+
 ## Data sources
 
 | Data | Source |
@@ -54,9 +56,6 @@ python -m venv .venv
 .venv/Scripts/pip install -r requirements.txt      # on macOS/Linux: .venv/bin/pip
 npm install
 
-# optional, avoids throttling: a free Socrata app token
-export SOCRATA_APP_TOKEN=...                         # PowerShell: $env:SOCRATA_APP_TOKEN = "..."
-
 .venv/Scripts/python scripts/03_fetch_raw.py         # download (several minutes)
 .venv/Scripts/python scripts/build_data.py           # build data/*.parquet
 
@@ -88,6 +87,10 @@ A GitHub Action ([.github/workflows/refresh.yml](.github/workflows/refresh.yml))
   column is missing, or a table has fewer than 80% of the rows it had in the last commit, the run
   stops before committing and the live site keeps the previous data. The reason is shown as an error
   in the run log. GitHub emails the repo owner when a scheduled run fails.
-- Seattle Open Data downloads use a free Socrata app token from the repository secret
-  `SOCRATA_APP_TOKEN` (Settings → Secrets and variables → Actions). It is never in the code; without
-  it the downloads still work but may be throttled.
+- **No token needed.** The refresh downloads Seattle's public data without an app token. One run a
+  day (three datasets, a few dozen requests) stays well within the public limits. If a request is
+  throttled, the download waits and tries again up to 5 times (about 6 minutes); if it still fails,
+  the safety checks stop the run and the site keeps the previous data.
+- *Optional:* a free Socrata app token can be added later as the repository secret
+  `SOCRATA_APP_TOKEN` (Settings → Secrets and variables → Actions); the scripts use it if it is set.
+  Never put a token in a file.
