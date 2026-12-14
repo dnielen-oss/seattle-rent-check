@@ -16,11 +16,13 @@ const NONE = []; // a stable empty list
 const PENDING = new WeakSet();
 export const isPending = (givens) => !!givens && PENDING.has(givens);
 
-// useQuery that waits (no rows, loading) while its givens are pending.
+// useQuery that waits (no rows, loading) while its givens are pending. A query with no answer yet (no
+// result, no error) also counts as loading: right after a skipped query is switched on, malloyyo renders
+// once with no rows and loading=false before its fetch starts.
 export function useBudgetQuery(req) {
   const wait = isPending(req.givens);
   const q = useQuery(wait ? { ...req, skip: true } : req);
-  return wait ? { rows: NONE, loading: true } : q;
+  return wait ? { rows: NONE, loading: true } : { ...q, loading: q.loading || (!q.result && !q.error) };
 }
 
 export function useBudget(rawGivens) {

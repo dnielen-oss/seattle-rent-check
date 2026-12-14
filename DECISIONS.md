@@ -1347,7 +1347,9 @@ all-zero answers showed as real numbers.
 - `shared/budget.jsx` marks the givens it makes while the rents load (`isPending`). Every query given
   them waits: `useRows` (Rentals, Housing Problems, Crime) and `useBudgetQuery` (the main page) skip
   the query (malloyyo's `skip`) and report no rows and "loading". The query runs once, with the real ZIP
-  codes, when the rents arrive; until then every card shows its usual "…" placeholder.
+  codes, when the rents arrive; until then every card shows its usual "…" placeholder. A query with
+  no answer yet (no result, no error) also counts as loading: right after a skipped query is switched on,
+  malloyyo renders once with no rows and loading=false before its fetch starts.
 - Older flashes found by sampling the page text every 150 ms while loading (all pages, with and without
   a ZIP or a Max rent): the main page's property list said "0 properties with a complaint or violation"
   and the two Rentals size charts drew "0%" bars and "0 in 100". They now say "Loading…" until their

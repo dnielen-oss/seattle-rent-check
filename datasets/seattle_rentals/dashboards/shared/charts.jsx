@@ -12,7 +12,8 @@ const NO_ROWS = [];
 export function useRows(query, givens) {
   const wait = isPending(givens);
   const q = useQuery(givens ? { query, givens, skip: wait } : { query });
-  return wait ? { rows: NO_ROWS, loading: true, error: undefined } : { rows: q.rows || [], loading: q.loading, error: q.error };
+  // No answer yet (no result, no error) counts as loading too (see useBudgetQuery in budget.jsx).
+  return wait ? { rows: NO_ROWS, loading: true, error: undefined } : { rows: q.rows || [], loading: q.loading || (!q.result && !q.error), error: q.error };
 }
 
 export const chartConfig = {
