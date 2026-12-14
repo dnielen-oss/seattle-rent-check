@@ -10,6 +10,19 @@ import { selectedZip } from "./ui.jsx";
 
 const NONE = []; // a stable empty list
 
+// Givens objects made while the budget's rents are still loading (the ZIP codes aren't known yet).
+// Queries given one of these are skipped (isPending), so no page ever shows the zeros a query for
+// "no ZIP code" would return; they run once the rents arrive, and the cards show "…" meanwhile.
+const PENDING = new WeakSet();
+export const isPending = (givens) => !!givens && PENDING.has(givens);
+
+// useQuery that waits (no rows, loading) while its givens are pending.
+export function useBudgetQuery(req) {
+  const wait = isPending(req.givens);
+  const q = useQuery(wait ? { ...req, skip: true } : req);
+  return wait ? { rows: NONE, loading: true } : q;
+}
+
 export function useBudget(rawGivens) {
   const [maxrent] = useUrlState("maxrent", "any");
   const max = maxrent && maxrent !== "any" ? Number(maxrent) : null;
@@ -26,8 +39,10 @@ export function useBudget(rawGivens) {
 
   const givens = useMemo(() => {
     if (max == null || picked) return rawGivens;
-    // While rents load, match nothing rather than showing all of Seattle for a moment.
-    const zips = loaded && fitKey ? fitKey.split(",") : ["00000"];
+    // While rents load, the ZIP codes aren't known: queries wait (isPending) rather than showing all of
+    // Seattle, or zeros, for a moment. A budget no ZIP code fits matches nothing ("00000").
+    if (!loaded) { const g = { ...rawGivens, ZIP: filters.oneOf("00000") }; PENDING.add(g); return g; }
+    const zips = fitKey ? fitKey.split(",") : ["00000"];
     return { ...rawGivens, ZIP: filters.oneOf(...zips) };
   }, [rawGivens, max, picked, fitKey, loaded]);
 
@@ -50,6 +65,6 @@ export function useBudget(rawGivens) {
     const rentRange = lo == null ? "–" : lo === hi ? money(lo) : `${money(lo)} – ${money(hi)}`;
     // "in 98103" / "in these 3 ZIP codes" / "in Seattle"
     const where = (zip) => (zip ? `in ${zip}` : scope ? `in ${scope}` : "in Seattle");
-    return { max, givens, inBudget, outShapes, line, count: fits.length, none: NONE, zips, scope, rentRange, where, rents };
+    return { max, givens, inBudget, outShapes, line, count: fits.length, none: NONE, zips, scope, rentRange, where, rents, pending: isPending(givens) };
   }, [max, givens, fitKey, loaded, shapes.length, picked, rents.length]);
 }

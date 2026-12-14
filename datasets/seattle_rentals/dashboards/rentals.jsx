@@ -104,7 +104,7 @@ export default function Dashboard({ givens: rawGivens }) {
   const sizes = useRows("rentals_by_size", givens);
   // "Where do Seattle's renters live?" compares the three sizes, so it ignores the size filter.
   const sizeOn = !!(givens && givens.SIZE);
-  const givensAllSizes = useMemo(() => { const g = { ...givens }; delete g.SIZE; return g; }, [givens]);
+  const givensAllSizes = useMemo(() => { if (budget.pending) return givens; const g = { ...givens }; delete g.SIZE; return g; }, [givens, budget.pending]);
   const sizesAll = useRows("rentals_by_size", givensAllSizes);
   const totals = useRows("rentals_total", givens).rows[0]; // all properties, as on the main page
   const byZip = useRows("rentals_by_zip");
@@ -254,15 +254,15 @@ export default function Dashboard({ givens: rawGivens }) {
         <p className="rh-answer">
           {topH ? <><b>{topH.pct}</b> live in <b>{topH.name.toLowerCase()}</b>{zip ? ` in ${zip}` : ""}.</> : "Loading…"}
         </p>
-        <Chart rows={homeRows} spec={homesSpec} />
+        {totalHAll ? <Chart rows={homeRows} spec={homesSpec} /> : <p className="rh-note">Loading…</p>}
         {sizeOn ? <p className="rh-note">Shows all sizes.</p> : null}
       </section>
       <section className="rh-card" id="bysize">
         <h3>How many properties had a violation?</h3>
         <p className="rh-answer">
-          {smallR && bigR ? <>Large apartment buildings had more: <b style={{ color: C.violation }}>{fmt(bigR.rate)} in 100</b>, vs. <b style={{ color: C.violation }}>{smallR.rate < 1 ? "under 1" : fmt(smallR.rate)}</b> for houses.</> : "Loading…"}
+          {rows.length && smallR && bigR ? <>Large apartment buildings had more: <b style={{ color: C.violation }}>{fmt(bigR.rate)} in 100</b>, vs. <b style={{ color: C.violation }}>{smallR.rate < 1 ? "under 1" : fmt(smallR.rate)}</b> for houses.</> : "Loading…"}
         </p>
-        <Chart rows={lolli} spec={lollipopSpec} />
+        {rows.length ? <Chart rows={lolli} spec={lollipopSpec} /> : <p className="rh-note">Loading…</p>}
         <p className="rh-note">Out of 100 properties of each size {where}. {recent ? "Last 3 years" : "Since 2003"}.</p>
       </section>
       </div>

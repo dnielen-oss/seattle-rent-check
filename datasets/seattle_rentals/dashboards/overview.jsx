@@ -6,7 +6,7 @@ import { AboutBox,
   fmt, fmt1, per1000, rounded, rentText, inHundred, fmtDay, fmtMonth, titleAddress, plural, selectedZip, vsAverage, capital,
 } from "./shared/ui.jsx";
 import { SafeMap, SEATTLE_BOUNDS, fitBounds, scale, gradient, groupRanges, stepScale, StepLegend } from "./shared/map.jsx";
-import { useBudget } from "./shared/budget.jsx";
+import { useBudget, useBudgetQuery } from "./shared/budget.jsx";
 import { mostlyText, topType, topTypesLine } from "./shared/problems.jsx";
 import { SelectionPanel } from "./shared/selection.jsx";
 import { usePick, boundsOf } from "./shared/ranked.jsx";
@@ -81,10 +81,10 @@ function NeighborhoodMap({ givens, zip, zipBeats, beats, water, recent, cityAvg,
   const goTo = useGoTo();
   // One dot per property with a violation (dots_*: 477 / 1,986 rows); complaints are a glow from the
   // 250 m block counts (heat_cells_*), because 3,593 / 6,705 properties had one (DECISIONS.md #34).
-  const dotsQ = useQuery({ query: recent ? "dots_3y" : "dots_all", givens });
+  const dotsQ = useBudgetQuery({ query: recent ? "dots_3y" : "dots_all", givens });
   const dots = dotsQ.rows || [];
   const [crimeKind, setCrimeKind] = useUrlState("crime", "violent");
-  const cellsQ = useQuery({ query: recent ? "heat_cells_3y" : "heat_cells_all", givens });
+  const cellsQ = useBudgetQuery({ query: recent ? "heat_cells_3y" : "heat_cells_all", givens });
   const [hover, setHover] = useState(null);
   const [pick, setPick] = usePick();        // item clicked in the list next to the map (area or ZIP)
   const [focus, setFocus] = useState(null); // item hovered in that list
@@ -351,7 +351,7 @@ function NeighborhoodMap({ givens, zip, zipBeats, beats, water, recent, cityAvg,
 // ── Buildings ────────────────────────────────────────────────────────────────────────────────
 const STEP = 20;
 function Buildings({ givens, zip, recent, where = "" }) {
-  const q = useQuery({ query: recent ? "top_buildings_3y" : "top_buildings_all", givens });
+  const q = useBudgetQuery({ query: recent ? "top_buildings_3y" : "top_buildings_all", givens });
   const [shownN, setShownN] = useState(STEP);
   const goTo = useGoTo();
   const rows = q.rows || [];
@@ -392,7 +392,7 @@ function Buildings({ givens, zip, recent, where = "" }) {
       <div style={{ display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap" }}>
         {shownN < listed.length ? <button className="rh-more" onClick={() => setShownN((n) => n + STEP)}>Show {STEP} more</button> : null}
         <span className="rh-note" style={{ marginTop: 12 }}>
-          {capped ? "Only the top 300 are listed. Search for any other address." : `${plural(listed.length, "property", "properties")} with a complaint or violation.`}
+          {q.loading ? "Loading…" : capped ? "Only the top 300 are listed. Search for any other address." : `${plural(listed.length, "property", "properties")} with a complaint or violation.`}
         </span>
       </div>
     </section>
@@ -454,21 +454,21 @@ export default function Dashboard({ givens: rawGivens }) {
   const recent = years === "3";
   const datesQ = useQuery({ query: "data_dates" });
   const dates = datesQ.rows && datesQ.rows[0];
-  const ovQ = useQuery({ query: "overview", givens });
-  const cityQ = useQuery({ query: "city_overview", givens }); // Seattle, with the same building size filter
-  const crimeQ = useQuery({ query: "crime_headline", givens });
+  const ovQ = useBudgetQuery({ query: "overview", givens });
+  const cityQ = useBudgetQuery({ query: "city_overview", givens }); // Seattle, with the same building size filter
+  const crimeQ = useBudgetQuery({ query: "crime_headline", givens });
   const beatsQ = useQuery({ query: "beat_map" });
   const waterQ = useQuery({ query: "water_beats" });
-  const zipBeatsQ = useQuery({ query: "zip_beats_selected", givens });
-  const byZipQ = useQuery({ query: recent ? "records_by_zip_3y" : "records_by_zip_all", givens });
-  const rentQ = useQuery({ query: "rent_zip", givens });
-  const mixQ = useQuery({ query: "size_mix", givens });
+  const zipBeatsQ = useBudgetQuery({ query: "zip_beats_selected", givens });
+  const byZipQ = useBudgetQuery({ query: recent ? "records_by_zip_3y" : "records_by_zip_all", givens });
+  const rentQ = useBudgetQuery({ query: "rent_zip", givens });
+  const mixQ = useBudgetQuery({ query: "size_mix", givens });
   const rentAllQ = useQuery({ query: "rent_all" });
   const zipShapesQ = useQuery({ query: "zip_shapes_rent" });
   const zipCrimeQ = useQuery({ query: "zip_crime_all" });
-  const zipViolQ = useQuery({ query: "zip_violation_rates", givens });
+  const zipViolQ = useBudgetQuery({ query: "zip_violation_rates", givens });
   const [housingKind, setHousingKind] = useUrlState("housing", "violation");
-  const zipProbQ = useQuery({ query: recent ? "zip_problems_3y" : "zip_problems_all", givens });
+  const zipProbQ = useBudgetQuery({ query: recent ? "zip_problems_3y" : "zip_problems_all", givens });
   const zipRent = zip ? (rentQ.rows || []).find((r) => r.zip === zip) : null;
   const seattleRent = dates ? Number(dates.seattle_median_rent) : null;
   const rent = zip ? (zipRent ? Number(zipRent.median_rent) : null) : seattleRent;

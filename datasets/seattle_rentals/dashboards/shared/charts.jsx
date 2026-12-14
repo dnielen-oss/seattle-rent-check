@@ -4,11 +4,15 @@ import React, { useEffect, useRef, useState } from "react";
 import Plotly from "plotly.js-dist-min";
 import { VegaChart, useQuery } from "@malloyyo/dashboard";
 import { C } from "./ui.jsx";
+import { isPending } from "./budget.jsx";
 
-// Rows from a query, with errors kept for <FriendlyError>.
+// Rows from a query, with errors kept for <FriendlyError>. While a Max rent's ZIP codes are still
+// loading (isPending), the query waits: no rows and loading, never the zeros of an empty filter.
+const NO_ROWS = [];
 export function useRows(query, givens) {
-  const q = useQuery(givens ? { query, givens } : { query });
-  return { rows: q.rows || [], loading: q.loading, error: q.error };
+  const wait = isPending(givens);
+  const q = useQuery(givens ? { query, givens, skip: wait } : { query });
+  return wait ? { rows: NO_ROWS, loading: true, error: undefined } : { rows: q.rows || [], loading: q.loading, error: q.error };
 }
 
 export const chartConfig = {

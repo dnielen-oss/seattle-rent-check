@@ -1337,3 +1337,19 @@ codes fit the budget but not which, and the rent card still showed Seattle's ren
   at the right end. Flex bases are small enough that Where to Rent, Rentals and Housing Problems stay
   on one row at 1280–1440 px; those bars no longer show the "Filter this page" label (each control has
   its own label; it already hid at 1121–1340 px). Crime and the property page keep it.
+
+## 57. No zeros while numbers load
+
+With a Max rent in the page address, the cards showed "0" for a few seconds on load. Until the budget's
+rents arrived, the pages queried with a ZIP filter that matches nothing ("00000"), and those
+all-zero answers showed as real numbers.
+
+- `shared/budget.jsx` marks the givens it makes while the rents load (`isPending`). Every query given
+  them waits: `useRows` (Rentals, Housing Problems, Crime) and `useBudgetQuery` (the main page) skip
+  the query (malloyyo's `skip`) and report no rows and "loading". The query runs once, with the real ZIP
+  codes, when the rents arrive; until then every card shows its usual "…" placeholder.
+- Older flashes found by sampling the page text every 150 ms while loading (all pages, with and without
+  a ZIP or a Max rent): the main page's property list said "0 properties with a complaint or violation"
+  and the two Rentals size charts drew "0%" bars and "0 in 100". They now say "Loading…" until their
+  rows arrive.
+- A real zero still shows as 0 (e.g. "0 since 2003" on a property page): only loading is hidden.
